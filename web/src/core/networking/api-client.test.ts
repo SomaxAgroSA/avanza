@@ -53,6 +53,14 @@ describe('ApiClient', () => {
     expect(headers.get('X-Requested-With')).toBe('kamban')
     expect(headers.get('Content-Type')).toBe('application/json')
     expect(init.body).toBe('{"name":"Ana"}')
+    expect(init.keepalive).toBeUndefined()
+  })
+
+  it('keepalive: o pedido segue mesmo com a página fechando (ex.: o desenho da tabela, §54)', async () => {
+    const { client, fetchMock } = setup(jsonResponse(200, { data: null, meta: {}, error: null }))
+    await client.put('/auth/preferences/table_layout.users', { value: {} }, { keepalive: true })
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(init.keepalive).toBe(true)
   })
 
   it('upload multipart: envia o FormData sem Content-Type fixo (o navegador põe o boundary) e com CSRF', async () => {

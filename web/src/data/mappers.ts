@@ -35,6 +35,8 @@ import type { LibraryIconDto } from './dtos'
 import type { LibraryIcon } from '@/domain/icons'
 import type { ProjectFilterDto } from './dtos'
 import { normalizeProjectFilter, type ProjectFilterSettings } from '@/domain/project-filter'
+import { sanitizeTableLayout, type TableLayout } from '@/domain/table-layout'
+import type { TableLayoutDto } from './dtos'
 import { toIcon } from '@/domain/icons'
 import type { AreaRefDto, AttachmentDto, CommentDto, CustomFieldDto, FieldOptionDto, LookupDto, ProjectFileDto, TagDto, TaskDetailDto, TaskDto, TaskTypeDetailDto, TaskTypeDto } from './dtos'
 import type { Tag, TaskComment, TaskDetail, TaskSummary } from '@/domain/tasks'
@@ -1426,6 +1428,22 @@ export function toProjectFilterSettings(dto: ProjectFilterDto | null | undefined
 
 export function fromProjectFilterSettings(settings: ProjectFilterSettings | null): ProjectFilterDto | null {
   return settings ? { statuses: [...settings.statuses], members_only: settings.membersOnly } : null
+}
+
+/** Desenho da tabela (§54): null = nada guardado; o que vier estragado é deixado de fora. */
+export function toTableLayout(dto: TableLayoutDto | null | undefined): TableLayout | null {
+  if (!dto || typeof dto !== 'object') return null
+  return sanitizeTableLayout({ columns: dto.columns, widths: dto.widths, rowActions: dto.row_actions, labels: dto.labels })
+}
+
+export function fromTableLayout(layout: TableLayout): TableLayoutDto {
+  const clean = sanitizeTableLayout(layout)
+  const dto: TableLayoutDto = {}
+  if (clean.columns) dto.columns = clean.columns
+  if (clean.widths) dto.widths = clean.widths
+  if (clean.rowActions) dto.row_actions = clean.rowActions
+  if (clean.labels) dto.labels = clean.labels
+  return dto
 }
 
 /** Resumo do projeto para o Responsável TI (regras §33). */
