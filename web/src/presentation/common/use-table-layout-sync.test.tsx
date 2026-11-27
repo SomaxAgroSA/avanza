@@ -132,6 +132,24 @@ describe('desenho da tabela na conta (§54)', () => {
     await waitFor(() => expect(saveTableLayout).toHaveBeenCalledWith('task-list', { widths: { title: 250 }, columns: { area: false } }, undefined))
   })
 
+  it('um envio espera o anterior terminar: o segundo leva o que o primeiro gravou', async () => {
+    let finish: () => void = () => {}
+    const save = vi.fn<PreferenceRepository['saveTableLayout']>()
+    save.mockImplementationOnce((_id, layout) => new Promise((resolve) => (finish = () => resolve(layout))))
+    save.mockImplementation((_id, layout) => Promise.resolve(layout))
+    const { getTableLayout, saveTableLayout, render } = setup({ saveTableLayout: save })
+    const { result } = render()
+    await waitFor(() => expect(getTableLayout).toHaveBeenCalled())
+    act(() => result.current.table.setColumnSizing({ title: 250 }))
+    await waitFor(() => expect(saveTableLayout).toHaveBeenCalledTimes(1))
+    act(() => result.current.labels.save({ status: 'Fase' }))
+    await wait(TABLE_LAYOUT_SAVE_DELAY_MS + 100)
+    expect(saveTableLayout).toHaveBeenCalledTimes(1)
+    await act(async () => finish())
+    await waitFor(() => expect(saveTableLayout).toHaveBeenCalledTimes(2))
+    expect(saveTableLayout).toHaveBeenLastCalledWith('task-list', { widths: { title: 250 }, labels: { status: 'Fase' } }, undefined)
+  })
+
   it('Lista de tarefas: o estado (task-list) e os nomes (tasks) ficam cada um no desenho do seu id', async () => {
     window.localStorage.setItem('kamban.table.task-list', JSON.stringify({ owner: 'u1', columnWidths: { title: 300 } }))
     window.localStorage.setItem('kamban.table.tasks.labels', JSON.stringify({ owner: 'u1', labels: { status: 'Fase' } }))

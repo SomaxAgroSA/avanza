@@ -43,7 +43,10 @@ const stores = new WeakMap<QueryClient, LayoutStore>()
 
 function createStore(queryClient: QueryClient): LayoutStore {
   const pending = new Map<string, Pending>()
+  /** Partes já enviadas e ainda sem resposta (um envio na frente do outro não as desfaz). */
   const inFlight = new Map<string, TableLayout>()
+  /** Envio em andamento por tabela: o seguinte espera, para juntar com o que o anterior gravou. */
+  const running = new Map<string, Promise<void>>()
   const keyOf = (owner: string, tableId: string) => `${owner}\u0000${tableId}`
   const sessionUser = () => queryClient.getQueryData<CurrentUser | null>(SESSION_QUERY_KEY)?.user.id
 
@@ -64,7 +67,18 @@ function createStore(queryClient: QueryClient): LayoutStore {
     }
   }
 
-  async function flush(key: string, keepalive: boolean): Promise<void> {
+  function flush(key: string, keepalive: boolean): Promise<void> {
+    // a página está fechando: não dá para esperar; junta com o que está a caminho (`inFlight`)
+    if (keepalive) return send(key, true)
+    const next = (running.get(key) ?? Promise.resolve()).then(() => send(key, false))
+    running.set(key, next)
+    void next.finally(() => {
+      if (running.get(key) === next) running.delete(key)
+    })
+    return next
+  }
+
+  async function send(key: string, keepalive: boolean): Promise<void> {
     const entry = pending.get(key)
     if (!entry) return
     const { repo } = entry
@@ -94,8 +108,10 @@ function createStore(queryClient: QueryClient): LayoutStore {
     clearTimeout(current.timer)
     pending.delete(key)
     listen(pending.size > 0)
-    inFlight.set(key, { ...inFlight.get(key), ...current.parts })
-    const layout: TableLayout = { ...(server ?? {}), ...current.parts }
+    const flying = inFlight.get(key)
+    const sending: TableLayout = { ...flying, ...current.parts }
+    inFlight.set(key, sending)
+    const layout: TableLayout = { ...(server ?? {}), ...sending }
     try {
       const saved = await current.repo.saveTableLayout(current.tableId, layout, keepalive ? { keepalive: true } : undefined)
       queryClient.setQueryData(queryKey, saved ?? layout)
@@ -105,7 +121,7 @@ function createStore(queryClient: QueryClient): LayoutStore {
       pending.set(key, { ...current, timer: newer?.timer, parts: { ...current.parts, ...newer?.parts } })
       listen(true)
     } finally {
-      inFlight.delete(key)
+      if (inFlight.get(key) === sending) inFlight.delete(key)
     }
   }
 
