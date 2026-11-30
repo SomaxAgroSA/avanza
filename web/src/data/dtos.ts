@@ -1051,6 +1051,14 @@ export interface ProjectFilterDto {
   members_only: boolean
 }
 
+/** `table_layout.<tabela>` (§54): partes opcionais do desenho da tabela. */
+export interface TableLayoutDto {
+  columns?: Record<string, boolean>
+  widths?: Record<string, number>
+  row_actions?: Record<string, boolean>
+  labels?: Record<string, string>
+}
+
 export interface ProjectTaskCountsDto {
   projects: Array<{ project_id: string; done: number; open: number }>
 }

@@ -450,7 +450,8 @@ describe('AppDataTable — nomes das colunas (§44)', () => {
     expect(within(header('Situação')).getByRole('button', { name: 'Situação' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Situação' })).toBeInTheDocument()
     expect(within(menu).getByRole('checkbox', { name: 'Mostrar Situação' })).toBeInTheDocument()
-    expect(JSON.parse(window.localStorage.getItem('kamban.table.names.labels') ?? '{}')).toEqual({ status: 'Situação' })
+    // no navegador com o dono (§54; aqui sem sessão, sem dono)
+    expect(JSON.parse(window.localStorage.getItem('kamban.table.names.labels') ?? '{}')).toEqual({ labels: { status: 'Situação' } })
     // sem a caixa "para todos" para quem não tem platform.manage
     expect(within(menu).queryByRole('checkbox', { name: 'Usar estes nomes para todos' })).not.toBeInTheDocument()
   })
@@ -478,7 +479,7 @@ describe('AppDataTable — nomes das colunas (§44)', () => {
 
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Colunas' })).getByRole('button', { name: 'Restaurar nomes' }))
     expect(header('Status')).toBeInTheDocument()
-    expect(window.localStorage.getItem('kamban.table.names.labels')).toBe('{}')
+    expect(JSON.parse(window.localStorage.getItem('kamban.table.names.labels') ?? '{}')).toEqual({ labels: {} })
     expect(within(screen.getByRole('dialog', { name: 'Colunas' })).getByRole('button', { name: 'Restaurar nomes' })).toBeDisabled()
   })
 
@@ -509,7 +510,7 @@ describe('AppDataTable — nomes das colunas (§44)', () => {
     await userEvent.click(forAll)
     expect(update).toHaveBeenLastCalledWith('names', { name: 'Item', status: 'Etapa' })
     // deixam de ser só da pessoa
-    expect(window.localStorage.getItem('kamban.table.names.labels')).toBe('{}')
+    expect(JSON.parse(window.localStorage.getItem('kamban.table.names.labels') ?? '{}')).toEqual({ owner: 'u1', labels: {} })
 
     const input = within(menu).getByRole('textbox', { name: 'Nome da coluna Status' })
     await userEvent.clear(input)

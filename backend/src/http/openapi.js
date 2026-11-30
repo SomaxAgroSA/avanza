@@ -1397,8 +1397,8 @@ function build() {
         post: op('Reenvia agora, do zero; WEBHOOK_DELIVERY_NOT_FOUND', ['integrations'], { 200: ok('Entrega', { type: 'object' }) }, { parameters: [idParam, csrfHeader] }),
       },
       '/auth/preferences/{key}': {
-        get: op('Preferência da própria pessoa → { key, value } (value null = padrão). Chaves: project_filter.<tela> (kanban, planning, plan, timeline, tasks, reports, executive)', ['auth'], { 200: ok('Preferência', { type: 'object' }), 400: errorResponse('VALIDATION_ERROR') }, { parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }] }),
-        put: op('Grava a preferência da própria pessoa: { value } — project_filter: { statuses: [planning|active|paused|completed|cancelled], members_only } ; value null volta ao padrão', ['auth'], { 200: ok('Preferência', { type: 'object' }), 400: errorResponse('VALIDATION_ERROR') }, {
+        get: op('Preferência da própria pessoa → { key, value } (value null = padrão). Chaves: project_filter.<tela> (kanban, planning, plan, timeline, tasks, reports, executive) e table_layout.<tabela> (desenho de uma tabela)', ['auth'], { 200: ok('Preferência', { type: 'object' }), 400: errorResponse('VALIDATION_ERROR') }, { parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }] }),
+        put: op('Grava a preferência da própria pessoa: { value } — project_filter: { statuses: [planning|active|paused|completed|cancelled], members_only } ; table_layout: { columns?: { <coluna>: boolean }, widths?: { <coluna>: 40-2000 }, row_actions?: { <ação>: boolean }, labels?: { <coluna>: texto 1-60 } } (até 80 por mapa) ; value null volta ao padrão', ['auth'], { 200: ok('Preferência', { type: 'object' }), 400: errorResponse('VALIDATION_ERROR') }, {
           parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }, csrfHeader],
           requestBody: jsonBody({ type: 'object', required: ['value'], properties: { value: { type: ['object', 'null'] } } }),
         }),

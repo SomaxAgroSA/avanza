@@ -30,6 +30,25 @@ describe('repositório de preferências (configurador do filtro de projetos)', (
   })
 })
 
+describe('repositório de preferências (desenho da tabela, §54)', () => {
+  it('lê table_layout.<tabela>; nada guardado = null; converte row_actions e deixa de fora o que vier estragado', async () => {
+    const empty = fakeApi(null)
+    expect(await createHttpPreferenceRepository(empty.api).getTableLayout('task-list')).toBeNull()
+    expect(empty.get).toHaveBeenCalledWith('/auth/preferences/table_layout.task-list')
+    const { api } = fakeApi({ columns: { tags: true, x: 'sim' }, widths: { title: 300 }, row_actions: { delete: false }, labels: { status: 'Fase' }, outro: 1 })
+    expect(await createHttpPreferenceRepository(api).getTableLayout('task-list')).toEqual({ columns: { tags: true }, widths: { title: 300 }, rowActions: { delete: false }, labels: { status: 'Fase' } })
+  })
+
+  it('grava o desenho inteiro em snake_case, dentro dos limites do servidor; keepalive ao fechar a página', async () => {
+    const { api, put } = fakeApi(null)
+    const repo = createHttpPreferenceRepository(api)
+    await repo.saveTableLayout('users', { widths: { name: 12.4, email: 3000 }, rowActions: { view: false }, labels: { name: '  Pessoa  ', role: '   ' } })
+    expect(put).toHaveBeenCalledWith('/auth/preferences/table_layout.users', { value: { widths: { name: 40, email: 2000 }, row_actions: { view: false }, labels: { name: 'Pessoa' } } }, { keepalive: undefined })
+    await repo.saveTableLayout('users', { columns: {} }, { keepalive: true })
+    expect(put).toHaveBeenLastCalledWith('/auth/preferences/table_layout.users', { value: { columns: {} } }, { keepalive: true })
+  })
+})
+
 describe('quadro de todos os projetos', () => {
   it('restringe com project_ids separados por vírgula; sem lista, sem parâmetro', async () => {
     const board = { project: null, projects: [], capabilities: { move: false, create: false }, columns: [] }

@@ -85,7 +85,7 @@ describe('Projetos — Colunas e ações', () => {
     await userEvent.clear(input)
     await userEvent.type(input, 'Projeto{Enter}')
     expect(screen.getByRole('button', { name: 'Projeto' })).toBeInTheDocument()
-    expect(JSON.parse(window.localStorage.getItem('kamban.table.projects.labels') ?? '{}')).toEqual({ name: 'Projeto' })
+    expect(JSON.parse(window.localStorage.getItem('kamban.table.projects.labels') ?? '{}')).toEqual({ owner: 'u1', labels: { name: 'Projeto' } })
   })
 
   it('nome definido para todos aparece para quem não é admin, sem a caixa "para todos"', async () => {

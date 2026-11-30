@@ -56,6 +56,29 @@ describe('API preferências', { timeout: 180000 }, () => {
     assert.equal((await createClient(pb.api).get('/auth/preferences/project_filter.tasks')).status, 401)
   })
 
+  it('desenho da tabela (table_layout.<tabela>, §54): por pessoa e por tabela; o servidor limpa e valida', async () => {
+    assert.deepEqual((await gil.get('/auth/preferences/table_layout.task-list')).body.data, { key: 'table_layout.task-list', value: null })
+
+    const layout = { columns: { tags: true, area: false }, widths: { title: 320, assignee: 200 }, row_actions: { delete: false }, labels: { status: ' Situação ' } }
+    const clean = { ...layout, labels: { status: 'Situação' } }
+    const saved = await gil.put('/auth/preferences/table_layout.task-list', { value: layout })
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    assert.deepEqual(saved.body.data.value, clean)
+    assert.deepEqual((await gil.get('/auth/preferences/table_layout.task-list')).body.data.value, clean)
+
+    // outra tabela e outra pessoa não mudam; gravar de novo substitui o desenho inteiro
+    assert.equal((await gil.get('/auth/preferences/table_layout.tasks')).body.data.value, null)
+    assert.equal((await admin.get('/auth/preferences/table_layout.task-list')).body.data.value, null)
+    await gil.put('/auth/preferences/table_layout.task-list', { value: { labels: {} } })
+    assert.deepEqual((await gil.get('/auth/preferences/table_layout.task-list')).body.data.value, { labels: {} })
+
+    const bad = await gil.put('/auth/preferences/table_layout.task-list', { value: { widths: { title: 10 }, filters: {} } })
+    assert.equal(bad.status, 400)
+    assert.deepEqual(bad.body.error.details.fields, { 'value.widths.title': 'too_small', 'value.filters': 'unknown_field' })
+    assert.equal((await gil.put('/auth/preferences/table_layout.Task-List', { value: {} })).body.error.details.fields.key, 'invalid_option')
+    assert.equal((await gil.put('/auth/preferences/table_layout.task-list', { value: {} }, { csrf: false })).status, 403)
+  })
+
   it('painel executivo: projetos marcados com member (dono ou membro)', async () => {
     const mine = (await gil.post('/projects', { name: 'Do Gil', key: 'GIL' })).body.data
     const other = (await admin.post('/projects', { name: 'Do Admin', key: 'ADM' })).body.data

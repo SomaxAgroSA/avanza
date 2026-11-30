@@ -66,6 +66,7 @@ import type { ApiToken, ApiTokenExpiry, CreatedApiToken } from './api-tokens'
 import type { CreatedWebhook, Webhook, WebhookCatalog, WebhookDelivery, WebhookInput } from './webhooks'
 import type { ThemePreference } from '@/core/theme/theme'
 import type { ProjectFilterScreen, ProjectFilterSettings } from './project-filter'
+import type { TableLayout } from './table-layout'
 
 /**
  * Contratos de acesso a dados. A apresentação depende apenas destas interfaces;
@@ -103,6 +104,10 @@ export interface PreferenceRepository {
   getProjectFilter(screen: ProjectFilterScreen): Promise<ProjectFilterSettings>
   /** Salva (null = volta ao padrão) e devolve o que ficou gravado. */
   saveProjectFilter(screen: ProjectFilterScreen, settings: ProjectFilterSettings | null): Promise<ProjectFilterSettings>
+  /** Desenho da tabela guardado na conta (§54); null = nada guardado. */
+  getTableLayout(tableId: string): Promise<TableLayout | null>
+  /** Grava o desenho inteiro (substitui o anterior) e devolve o que ficou; `keepalive` = segue mesmo com a página fechando. */
+  saveTableLayout(tableId: string, layout: TableLayout, options?: { keepalive?: boolean }): Promise<TableLayout | null>
 }
 
 /** Webhooks (integrations.manage): cadastro, segredo, teste e entregas. */

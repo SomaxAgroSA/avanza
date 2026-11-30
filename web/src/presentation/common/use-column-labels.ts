@@ -1,10 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { readJson, writeJson } from '@/core/storage/safe-storage'
 import type { ColumnLabels, TableColumnLabels } from '@/domain/column-labels'
+import { hasOwnChoice, type TableLayoutPart } from '@/domain/table-layout'
+import { useSessionUserId } from '@/features/auth/session'
 import { notify } from '@/presentation/components/notify'
 import { useRepositories } from './repositories-context'
 import { useErrorMessage } from './use-error-message'
+import { useTableLayoutSync } from './use-table-layout-sync'
 
 export const COLUMN_LABELS_QUERY_KEY = ['platform', 'column-labels'] as const
 
@@ -17,23 +20,70 @@ function onlyTexts(value: unknown): ColumnLabels {
 }
 
 const ownKey = (tableId: string) => `kamban.table.${tableId}.labels`
-const readOwn = (tableId: string) => onlyTexts(readJson<unknown>(ownKey(tableId), {}))
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+
+interface OwnLabels {
+  tableId: string
+  /** Quem gravou os nomes no navegador (null = guardados antes do §54, sem dono). */
+  owner: string | null
+  labels: ColumnLabels
+}
 
 /**
- * Nomes que a própria pessoa deu às colunas da tabela (§44): no navegador, junto das colunas da tabela
- * (`kamban.table.<tabela>.labels`), como a escolha das colunas à vista.
+ * Lê o navegador: `{ owner, labels }` (desde o §54) ou o mapa de antes, sem dono. Os nomes de outra pessoa (computador
+ * compartilhado) não valem.
+ */
+function readOwn(tableId: string, me: string | undefined): OwnLabels {
+  const raw = readJson<unknown>(ownKey(tableId), {})
+  const wrapped = isRecord(raw) && isRecord(raw.labels)
+  const owner = wrapped && typeof raw.owner === 'string' ? raw.owner : null
+  const labels = onlyTexts(wrapped ? raw.labels : raw)
+  return { tableId, owner, labels: me && owner !== null && owner !== me ? {} : labels }
+}
+
+const writeOwn = (tableId: string, labels: ColumnLabels, owner: string | undefined) => writeJson(ownKey(tableId), { owner, labels })
+
+const LABEL_PARTS: readonly TableLayoutPart[] = ['labels']
+
+/**
+ * Nomes que a própria pessoa deu às colunas da tabela (§44): na conta dela, como as colunas à vista (§54), e uma
+ * cópia no navegador (`kamban.table.<tabela>.labels`) para abrir a tabela na hora.
  */
 export function useOwnColumnLabels(tableId: string): { labels: ColumnLabels; save: (labels: ColumnLabels) => void } {
-  const [state, setState] = useState(() => ({ tableId, labels: readOwn(tableId) }))
+  const me = useSessionUserId()
+  const [state, setState] = useState(() => readOwn(tableId, me))
   // outra tabela no mesmo lugar: lê os nomes dela
-  const current = state.tableId === tableId ? state : { tableId, labels: readOwn(tableId) }
+  const current = state.tableId === tableId ? state : readOwn(tableId, me)
   if (state.tableId !== tableId) setState(current)
+
+  const latest = useRef({ current, me })
+  useEffect(() => {
+    latest.current = { current, me }
+  })
+  const { changed } = useTableLayoutSync({
+    tableId,
+    parts: LABEL_PARTS,
+    readLocal: () => {
+      const { owner, labels } = latest.current.current
+      return { owner, choices: hasOwnChoice('labels', labels) ? { labels } : {} }
+    },
+    apply: (layout) => {
+      const { current: now, me: owner } = latest.current
+      const labels = layout.labels ?? now.labels
+      writeOwn(now.tableId, labels, owner)
+      // sem diferença, a tabela não redesenha
+      if (JSON.stringify(labels) !== JSON.stringify(now.labels)) setState({ tableId: now.tableId, owner: now.owner, labels })
+    },
+  })
+
   const save = useCallback(
     (labels: ColumnLabels) => {
-      setState({ tableId, labels })
-      writeJson(ownKey(tableId), labels)
+      setState({ tableId, owner: me ?? null, labels })
+      writeOwn(tableId, labels, me)
+      changed('labels', labels)
     },
-    [tableId],
+    [tableId, me, changed],
   )
   return { labels: current.labels, save }
 }

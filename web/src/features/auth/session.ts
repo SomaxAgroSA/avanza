@@ -27,6 +27,17 @@ export function useSession(): { current: CurrentUser | null; status: SessionStat
   return { current, status: current ? 'authenticated' : 'anonymous' }
 }
 
+const selectUserId = (current: CurrentUser | null) => current?.user.id
+
+/**
+ * Só o id de quem está logado: redesenha apenas quando a pessoa muda (não a cada nova checagem da sessão). Para
+ * peças que guardam algo por pessoa sem precisar do resto da sessão (ex.: o desenho das tabelas, §54).
+ */
+export function useSessionUserId(): string | undefined {
+  const { auth } = useRepositories()
+  return useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: () => auth.me(), staleTime: 60_000, retry: false, select: selectUserId }).data
+}
+
 export function useCan(permission: PermissionCode): boolean {
   const { current } = useSession()
   return !!current && can(current.permissions, permission)

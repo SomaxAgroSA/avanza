@@ -53,8 +53,8 @@ import type { AttachmentDto, CommentDto, CustomFieldDto, FieldOptionDto, LookupD
 import { toBacklog, toBoard, toReport, toReportTask, toSprint, toNotification, toTaskRelations } from './mappers'
 import type { LibraryIconDto } from './dtos'
 import { toLibraryIcon } from './mappers'
-import type { PreferenceDto, ProjectFilterDto } from './dtos'
-import { fromProjectFilterSettings, toProjectFilterSettings } from './mappers'
+import type { PreferenceDto, ProjectFilterDto, TableLayoutDto } from './dtos'
+import { fromProjectFilterSettings, fromTableLayout, toProjectFilterSettings, toTableLayout } from './mappers'
 import { projectFilterKey } from '@/domain/project-filter'
 import type { PreferenceRepository } from '@/domain/repositories'
 import { toCompany } from './mappers'
@@ -176,7 +176,10 @@ export function createHttpAuthRepository(api: ApiClient): AuthRepository {
   }
 }
 
-/** Preferências da pessoa (`/auth/preferences/{key}`); a chave do configurador é `project_filter.<tela>`. */
+/**
+ * Preferências da pessoa (`/auth/preferences/{key}`): a chave do configurador é `project_filter.<tela>`; a do desenho
+ * das tabelas, `table_layout.<tabela>` (§54).
+ */
 export function createHttpPreferenceRepository(api: ApiClient): PreferenceRepository {
   const path = (key: string) => `/auth/preferences/${encodeURIComponent(key)}`
   return {
@@ -187,6 +190,14 @@ export function createHttpPreferenceRepository(api: ApiClient): PreferenceReposi
     async saveProjectFilter(screen, settings) {
       const { data } = await api.put<PreferenceDto<ProjectFilterDto>>(path(projectFilterKey(screen)), { value: fromProjectFilterSettings(settings) })
       return toProjectFilterSettings(data?.value)
+    },
+    async getTableLayout(tableId) {
+      const { data } = await api.get<PreferenceDto<TableLayoutDto>>(path(`table_layout.${tableId}`))
+      return toTableLayout(data?.value)
+    },
+    async saveTableLayout(tableId, layout, options) {
+      const { data } = await api.put<PreferenceDto<TableLayoutDto>>(path(`table_layout.${tableId}`), { value: fromTableLayout(layout) }, { keepalive: options?.keepalive })
+      return toTableLayout(data?.value)
     },
   }
 }

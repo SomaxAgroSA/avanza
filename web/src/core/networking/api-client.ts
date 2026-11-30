@@ -22,6 +22,8 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** Sobrescreve o tempo limite padrão (ex.: uploads). */
   timeoutMs?: number
+  /** O pedido segue mesmo se a página fechar (ex.: gravar o desenho da tabela ao sair). */
+  keepalive?: boolean
 }
 
 export interface ApiClient {
@@ -98,6 +100,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
         credentials: 'same-origin',
         signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       })
     } catch (error) {
       const aborted = error instanceof DOMException && error.name === 'AbortError'

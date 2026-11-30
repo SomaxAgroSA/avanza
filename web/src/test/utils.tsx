@@ -462,6 +462,8 @@ export function fakeRepositories(overrides: {
     preferences: {
       getProjectFilter: () => Promise.resolve(DEFAULT_PROJECT_FILTER),
       saveProjectFilter: (_screen, settings) => Promise.resolve(settings ?? DEFAULT_PROJECT_FILTER),
+      getTableLayout: () => Promise.resolve(null),
+      saveTableLayout: (_tableId, layout) => Promise.resolve(layout),
       ...overrides.preferences,
     },
   }
