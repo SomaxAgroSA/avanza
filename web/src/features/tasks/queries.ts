@@ -115,14 +115,14 @@ export function useAttachmentMutations(taskId: string) {
 }
 
 /**
- * Arquivo enviado direto num campo de imagem/arquivo; a tarefa vem em cada envio (na criação, ela
- * acabou de nascer — o formulário ainda não tinha o id).
+ * Arquivo enviado direto num campo de imagem/arquivo (ou, sem campo, imagem do texto — §53); a tarefa
+ * vem em cada envio (na criação, ela acabou de nascer — o formulário ainda não tinha o id).
  */
 export function useFieldFileUpload() {
   const { attachments } = useRepositories()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ taskId, file, field }: { taskId: string; file: File; field: string }) => attachments.upload(taskId, file, { field }),
+    mutationFn: ({ taskId, file, field }: { taskId: string; file: File; field?: string }) => attachments.upload(taskId, file, { field }),
     onSuccess: (_, { taskId }) => invalidateTaskFiles(queryClient, taskId),
   })
 }
@@ -186,6 +186,14 @@ export function useTaskMutations() {
     /** Fixar no topo da Lista, para todas as pessoas (§50): as listas recarregam com a ordem nova. */
     setPinned: useMutation({
       mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => tasks.setPinned(id, pinned),
+      onSuccess: (task) => {
+        queryClient.setQueryData(taskKeys.detail(task.id), task)
+        void queryClient.invalidateQueries({ queryKey: taskKeys.all })
+      },
+    }),
+    /** Fixar para mim (§55): só a Lista de quem fixou muda (as listas dela recarregam). */
+    setPinnedMine: useMutation({
+      mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => tasks.setPinnedMine(id, pinned),
       onSuccess: (task) => {
         queryClient.setQueryData(taskKeys.detail(task.id), task)
         void queryClient.invalidateQueries({ queryKey: taskKeys.all })
