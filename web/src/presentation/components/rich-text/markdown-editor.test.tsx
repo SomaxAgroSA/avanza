@@ -69,6 +69,18 @@ describe('AppMarkdownEditor', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('veja o **manual**\n\n- um'))
   })
 
+  it('o texto de ajuda aparece só com a caixa vazia, não em cada linha nova (ajuste 30/11)', async () => {
+    renderWithProviders(<AppMarkdownEditor label="Novo comentário" placeholder="Escreva um comentário" defaultValue="" onChange={() => {}} />)
+    const box = await screen.findByRole('textbox', { name: 'Novo comentário' })
+    const helps = () => [...box.querySelectorAll('[data-placeholder]')].map((el) => el.getAttribute('data-placeholder')).filter(Boolean)
+    await userEvent.click(box)
+    await userEvent.type(box, 'primeira linha{Enter}')
+    await waitFor(() => expect(box.textContent).toContain('primeira linha'))
+    expect(helps()).toEqual([])
+    await userEvent.type(box, 'segunda{Enter}{Enter}')
+    expect(helps()).toEqual([])
+  })
+
   it('"@" abre a lista ao lado, filtra por sobrenome sem acento e a escolha vira @[Nome](id)', async () => {
     const onChange = vi.fn()
     renderWithProviders(<Field onChange={onChange} people={PEOPLE} />)

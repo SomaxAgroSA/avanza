@@ -57,7 +57,10 @@ export interface MarkdownExtensionOptions {
  * (`domain/markdown-doc.ts`) — sem destaque (callout), sumário e menu "/"; links só http(s).
  */
 export function markdownExtensions({ placeholder, mention }: MarkdownExtensionOptions): AnyExtension[] {
-  const list: AnyExtension[] = [...commonExtensions((url) => !!safeTaskHref(url)), MentionNode, Placeholder.configure({ placeholder })]
+  // o texto de ajuda só com a caixa vazia (ajuste 30/11): numa linha nova de um texto já começado, nada — na
+  // Documentação ele aparece em cada linha vazia, porque lá ensina o menu "/"
+  const help = Placeholder.configure({ placeholder: ({ editor }) => (editor.isEmpty ? placeholder : '') })
+  const list: AnyExtension[] = [...commonExtensions((url) => !!safeTaskHref(url)), MentionNode, help]
   if (mention) list.push(MentionSuggestion)
   return list
 }
