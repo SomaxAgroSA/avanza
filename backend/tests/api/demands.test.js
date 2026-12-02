@@ -226,6 +226,27 @@ describe('API — demandas internas (§45)', { timeout: 240000 }, () => {
     assert.ok((await types('carlos')).includes('assigned'))
   })
 
+  it('GET /tasks?finished_mine=true (Finalizadas, §56): quem executou, quem passou, quem pediu e o responsável; período e validação', async () => {
+    const codes = async (client, query) => {
+      const res = await client.get(`/tasks?finished_mine=true&sort=-completed_at${query ? `&${query}` : ''}`)
+      assert.equal(res.status, 200, JSON.stringify(res.body))
+      return res.body.data.map((t) => t.code)
+    }
+    // DEM-1 foi validada no teste anterior: Carlos executou, Jorge passou, Ana pediu, César recebeu; CRM-1 segue aberta
+    for (const key of ['carlos', 'jorge', 'ana', 'cesar']) assert.deepEqual(await codes(people[key].client), ['DEM-1'], key)
+    assert.deepEqual(await codes(people.fabi.client), [])
+    assert.deepEqual(await codes(admin), [])
+    const completedAt = (await people.ana.client.get(`/tasks/${demand.id}`)).body.data.completed_at
+    const shift = (ms) => encodeURIComponent(new Date(new Date(completedAt).getTime() + ms).toISOString())
+    assert.deepEqual(await codes(people.ana.client, `completed_from=${shift(0)}&completed_to=${shift(1)}`), ['DEM-1'])
+    assert.deepEqual(await codes(people.ana.client, `completed_from=${shift(1)}`), [])
+    assert.deepEqual(await codes(people.ana.client, `completed_to=${shift(0)}`), [])
+    const invalid = async (query) => (await people.ana.client.get(`/tasks?${query}`)).body.error.details.fields
+    assert.deepEqual(await invalid('finished_mine=sim'), { finished_mine: 'invalid_option' })
+    assert.deepEqual(await invalid('completed_from=ontem'), { completed_from: 'invalid_date' })
+    assert.deepEqual(await invalid(`completed_from=${shift(1)}&completed_to=${shift(0)}`), { completed_to: 'to_before_from' })
+  })
+
   it('PATCH /tasks/{id}: título e descrição sim; status, executor e prazo pelo fluxo', async () => {
     const created = (await people.ana.client.post('/demands', { task_type_id: type.id, title: 'Usuário técnico do Datasphere', demand_owner_id: people.cesar.user.id, area_id: area.id })).body.data
     const edited = await people.ana.client.patch(`/tasks/${created.id}`, { title: 'Usuário técnico do Datasphere com acesso completo', description: 'Ticket #4821' })

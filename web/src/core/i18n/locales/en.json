@@ -714,6 +714,7 @@
           },
           "scopes": {
             "mine": "My tasks",
+            "finished": "Finished",
             "all": "See all"
           },
           "boxes": {
@@ -2098,7 +2099,17 @@
     "viewList": "List",
     "viewDemands": "Inbox",
     "viewDemandsShort": "Inbox",
-    "openStatuses": "Open"
+    "openStatuses": "Open",
+    "finished": "Finished",
+    "completedAt": "Finished",
+    "completedAny": "any date",
+    "completedAnyOption": "Any date",
+    "completedPeriods": {
+      "this_month": "This month",
+      "last_month": "Last month",
+      "last_90_days": "Last 90 days",
+      "this_year": "This year"
+    }
   },
   "tags": {
     "title": "Tags",

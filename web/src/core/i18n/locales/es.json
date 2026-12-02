@@ -714,6 +714,7 @@
           },
           "scopes": {
             "mine": "Mis tareas",
+            "finished": "Finalizadas",
             "all": "Ver todas"
           },
           "boxes": {
@@ -2098,7 +2099,17 @@
     "viewList": "Lista",
     "viewDemands": "Bandeja",
     "viewDemandsShort": "Bandeja",
-    "openStatuses": "Abiertas"
+    "openStatuses": "Abiertas",
+    "finished": "Finalizadas",
+    "completedAt": "Finalizada",
+    "completedAny": "cualquier fecha",
+    "completedAnyOption": "Cualquier fecha",
+    "completedPeriods": {
+      "this_month": "Este mes",
+      "last_month": "Mes pasado",
+      "last_90_days": "Últimos 90 días",
+      "this_year": "Este año"
+    }
   },
   "tags": {
     "title": "Etiquetas",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  localDay, OPEN_TASK_CATEGORIES, TASK_SCOPE_SORT, isOverdue, mentionQueryAt, mentionsToDisplay, mentionsToStorage, parseHours, pinChoices, pinRoom, pinStateOf, scopeCountFilters, scopedTaskFilters, taskListFilters } from './tasks'
+  localDay, OPEN_TASK_CATEGORIES, TASK_SCOPE_SORT, isOverdue, mentionQueryAt, mentionsToDisplay, mentionsToStorage, parseHours, pinChoices, pinRoom, pinStateOf, scopeCountFilters, scopedTaskFilters, taskListFilters,
+  COMPLETED_PERIODS, TASK_SCOPES, completedRange, initialTaskScope, scopeBarFilters } from './tasks'
 
 describe('domain/tasks — menções', () => {
   const carla = { id: 'u7', name: 'Carla Mendes' }
@@ -88,6 +89,67 @@ describe('domain/tasks — Lista de tarefas do menu (§44)', () => {
   it('ordem inicial: Minhas pelo prazo (sem prazo no fim); Todas pelas movidas mais recentes', () => {
     expect(TASK_SCOPE_SORT.mine).toEqual({ id: 'due_date', direction: 'asc' })
     expect(TASK_SCOPE_SORT.all).toEqual({ id: 'updated_at', direction: 'desc' })
+  })
+})
+
+describe('domain/tasks — Finalizadas da Lista (§56)', () => {
+  it('três alcances, na ordem da tela: Minhas tarefas, Finalizadas e Ver todas', () => {
+    expect(TASK_SCOPES).toEqual(['mine', 'finished', 'all'])
+  })
+
+  it('o servidor decide quais são as finalizadas por quem olha (finished_mine); sem "só abertas" e sem Status nem Prazo', () => {
+    expect(scopedTaskFilters({}, 'finished')).toEqual({ finished_mine: 'true' })
+    // um Status ou um Prazo guardados de outra vista não filtram escondidos; os demais filtros da barra continuam
+    const filters = { status: 's-done', due_date: 'overdue', priority: 'p1', urgency: 'high', company: 'c1', responsible: 'u2', assignee: 'u9', project: 'p1', area: 'a1' }
+    expect(scopedTaskFilters(filters, 'finished')).toEqual({ finished_mine: 'true', priority: 'p1', urgency: 'high', company: 'c1', responsible: 'u2', assignee: 'u9', project: 'p1' })
+    expect(scopedTaskFilters({ project: 'internal' }, 'finished')).toEqual({ finished_mine: 'true', kind: 'demand' })
+    // e o período da finalização não vale nas outras vistas
+    expect(scopedTaskFilters({ completed_at: 'this_month' }, 'mine')).toEqual({ mine: 'true', category: OPEN_TASK_CATEGORIES })
+  })
+
+  it('o filtro Finalizada: o período vira completed_from (inclusive) e completed_to (exclusive) no calendário de quem olha', () => {
+    const now = new Date(2026, 11, 2, 15, 30)
+    const iso = (year: number, month: number, day: number) => new Date(year, month, day).toISOString()
+    expect(COMPLETED_PERIODS).toEqual(['this_month', 'last_month', 'last_90_days', 'this_year'])
+    expect(completedRange('this_month', now)).toEqual({ from: iso(2026, 11, 1), to: iso(2027, 0, 1) })
+    expect(completedRange('last_month', now)).toEqual({ from: iso(2026, 10, 1), to: iso(2026, 11, 1) })
+    // os últimos 90 dias contam hoje: de 89 dias atrás, à meia-noite, até amanhã à meia-noite
+    expect(completedRange('last_90_days', now)).toEqual({ from: iso(2026, 8, 4), to: iso(2026, 11, 3) })
+    expect(completedRange('this_year', now)).toEqual({ from: iso(2026, 0, 1), to: iso(2027, 0, 1) })
+    // janeiro: o mês passado é dezembro do ano anterior
+    expect(completedRange('last_month', new Date(2027, 0, 10))).toEqual({ from: iso(2026, 11, 1), to: iso(2027, 0, 1) })
+    // qualquer data (sem filtro) ou um valor desconhecido: sem intervalo
+    expect(completedRange(undefined, now)).toBeNull()
+    expect(completedRange('ontem', now)).toBeNull()
+    expect(scopedTaskFilters({ completed_at: 'last_month', priority: 'p1' }, 'finished', 'all', now)).toEqual({
+      finished_mine: 'true',
+      priority: 'p1',
+      completed_from: iso(2026, 10, 1),
+      completed_to: iso(2026, 11, 1),
+    })
+    expect(scopedTaskFilters({ completed_at: 'ontem' }, 'finished', 'all', now)).toEqual({ finished_mine: 'true' })
+  })
+
+  it('filtros da barra por vista: Finalizadas troca Status e Prazo pelo período da finalização', () => {
+    const saved = { status: 's1', due_date: 'today', completed_at: 'this_year', priority: 'p1', area: 'a1' }
+    expect(scopeBarFilters(saved, 'mine')).toEqual({ status: 's1', due_date: 'today', priority: 'p1' })
+    expect(scopeBarFilters(saved, 'all')).toEqual({ status: 's1', due_date: 'today', priority: 'p1' })
+    expect(scopeBarFilters(saved, 'finished')).toEqual({ completed_at: 'this_year', priority: 'p1' })
+  })
+
+  it('contagem: todas as finalizadas por quem olha, sem os filtros da barra; ordem: a última finalizada primeiro', () => {
+    expect(scopeCountFilters('finished')).toEqual({ finished_mine: 'true' })
+    expect(TASK_SCOPE_SORT.finished).toEqual({ id: 'completed_at', direction: 'desc' })
+  })
+
+  it('escopo com que a Lista abre: o guardado, se o perfil o mostra; senão Ver todas (quem vê tudo) ou Minhas; senão o primeiro visível', () => {
+    expect(initialTaskScope('finished', false)).toBe('finished')
+    expect(initialTaskScope('finished', true, ['mine', 'all'])).toBe('all')
+    expect(initialTaskScope('finished', false, ['mine', 'all'])).toBe('mine')
+    expect(initialTaskScope(null, true)).toBe('all')
+    expect(initialTaskScope('outro', false)).toBe('mine')
+    expect(initialTaskScope('all', true, ['mine', 'finished'])).toBe('mine')
+    expect(initialTaskScope(null, true, ['finished'])).toBe('finished')
   })
 })
 

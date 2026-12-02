@@ -69,8 +69,9 @@ describe('Tarefas a partir do "O que aparece" do perfil (§48)', () => {
 
   it('a Lista, o alcance dela e onde o menu abre', () => {
     expect(of(['tasks.screens.list']).tasksList).toBe('hidden')
-    expect(of(['tasks.scopes.all']).tasksList).toBe('mine')
-    expect(of(['tasks.scopes.mine']).tasksList).toBe('all')
+    // com três alcances (§56), "só Minhas" e "só Ver todas" escondem os outros dois
+    expect(of(['tasks.scopes.all', 'tasks.scopes.finished']).tasksList).toBe('mine')
+    expect(of(['tasks.scopes.mine', 'tasks.scopes.finished']).tasksList).toBe('all')
     expect(of([], { 'tasks.screens': 'inbox', 'tasks.boxes': 'all' }).tasksStart).toBe('inbox_all')
     expect(of([], { 'tasks.screens': 'inbox' }).tasksStart).toBe('inbox')
     // a caixa escolhida escondida: a primeira visível
@@ -82,5 +83,16 @@ describe('Tarefas a partir do "O que aparece" do perfil (§48)', () => {
     const noInbox = of(['tasks.screens.inbox'])
     expect(visibleBoxes(noInbox, true)).toEqual([])
     expect(tasksEntryPath(noInbox, true)).toBe('/tasks')
+  })
+
+  it('os alcances da Lista (§56): Minhas tarefas, Finalizadas e Ver todas, na ordem da tela; com um só, o nome dele', () => {
+    expect(DEFAULT_TASK_VIEWS.tasksScopes).toEqual(['mine', 'finished', 'all'])
+    expect(of([])).toMatchObject({ tasksList: '', tasksScopes: ['mine', 'finished', 'all'] })
+    // perfil que escondia "Ver todas" (antes: só Minhas) passa a ver também as Finalizadas, sem mudar dados
+    expect(of(['tasks.scopes.all'])).toMatchObject({ tasksList: '', tasksScopes: ['mine', 'finished'] })
+    expect(of(['tasks.scopes.finished'])).toMatchObject({ tasksList: '', tasksScopes: ['mine', 'all'] })
+    expect(of(['tasks.scopes.mine', 'tasks.scopes.all'])).toMatchObject({ tasksList: 'finished', tasksScopes: ['finished'] })
+    // sem a Lista, nenhum alcance
+    expect(of(['tasks.screens.list'])).toMatchObject({ tasksList: 'hidden', tasksScopes: [] })
   })
 })

@@ -207,6 +207,8 @@ function createTaskRepository(db) {
     updated: (dir) => [`tasks.updated ${dir}`],
     // sem prazo sempre por último (no PocketBase, '' ficava de fora com "(due_date = '') ASC")
     due_date: (dir) => ['(tasks.due_date IS NULL) ASC', `tasks.due_date ${dir}`],
+    // Finalizadas (§56): pela data de finalização; sem data sempre por último (como CLOSED_ORDER no quadro)
+    completed_at: (dir) => ['(tasks.completed_at IS NULL) ASC', `tasks.completed_at ${dir}`],
     priority: (dir) => [`(SELECT p."order" FROM task_priorities p WHERE p.id = tasks.priority_id) ${dir}`],
     status: (dir) => [`(SELECT s."order" FROM task_statuses s WHERE s.id = tasks.status_id) ${dir}`],
   }
@@ -241,6 +243,19 @@ function createTaskRepository(db) {
       const me = param(query.mineId)
       where.push(`(tasks.assignee_id = ${me} OR (tasks.demand_status <> '' AND (tasks.reporter_id = ${me} OR tasks.demand_owner_id = ${me})))`)
     }
+    // "Finalizadas" (§56): concluídas (categoria done; as canceladas não) que fiz ou passei a outra pessoa e, no
+    // fluxo do responsável, as que pedi ou recebi — sempre dentro do que a pessoa vê (o `scope` acima)
+    if (query.finishedById) {
+      const me = param(query.finishedById)
+      where.push(
+        `(tasks.status_id IN (SELECT s.id FROM task_statuses s WHERE s.category = 'done')` +
+          ` AND (tasks.assignee_id = ${me} OR ${me}::text = ANY(tasks.demand_past_assignees)` +
+          ` OR (tasks.demand_status <> '' AND (tasks.reporter_id = ${me} OR tasks.demand_owner_id = ${me}))))`,
+      )
+    }
+    // período da finalização (§56): de (inclusive) até (exclusive)
+    if (query.completedFrom) where.push(`tasks.completed_at >= ${param(toDbDate(query.completedFrom))}`)
+    if (query.completedTo) where.push(`tasks.completed_at < ${param(toDbDate(query.completedTo))}`)
     // caixas da tela Demandas: recebidas por mim, atribuídas a mim, pedidas por mim e Todas (`all`)
     if (query.demandBox) {
       const box = query.demandBox

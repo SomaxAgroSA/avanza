@@ -56,13 +56,21 @@ const task = (overrides: Partial<TaskSummary>): TaskSummary =>
 
 const mine = task({})
 const other = task({ id: 'k2', code: 'ADP-1', title: 'Unir la base de clientes', assignee: null, dueDate: null })
+const COMPLETED_AT = new Date(2026, 10, 20, 15, 0)
+const finished = task({
+  id: 'k8',
+  code: 'OYMA-8',
+  title: 'Publicar el tablero de ventas',
+  status: { id: 's9', key: 'DONE', name: 'Concluído', color: 'green', category: 'done' },
+  completedAt: COMPLETED_AT,
+})
 
 /** As contagens pedem uma linha só (perPage 1); a tabela, a página. */
 function setup(permissions = ['tasks.view', 'tasks.list', 'tasks.create', 'tasks.edit', 'tasks.delete', 'projects.view'] as Parameters<typeof makeCurrentUser>[0], initialPath = '/tasks', items?: TaskSummary[]) {
   const list = vi.fn<TaskRepository['list']>((query) => {
-    const total = query.filters.mine === 'true' ? 3 : 12
+    const total = query.filters.finished_mine === 'true' ? 7 : query.filters.mine === 'true' ? 3 : 12
     if (query.perPage === 1) return Promise.resolve({ items: [], page: 1, perPage: 1, total, totalPages: total })
-    const rows = items ?? (query.filters.mine === 'true' ? [mine] : [mine, other])
+    const rows = items ?? (query.filters.finished_mine === 'true' ? [finished] : query.filters.mine === 'true' ? [mine] : [mine, other])
     return Promise.resolve({ items: rows, page: 1, perPage: 20, total: rows.length, totalPages: 1 })
   })
   renderRoutes([{ path: '/tasks', element: <TasksPage /> }], {
@@ -102,8 +110,8 @@ describe('Lista — Tarefas do perfil (ajuste 23/11)', () => {
     return { list }
   }
 
-  it('"Só as suas tarefas" (§48, tasks.scopes.all escondido): sem "Ver todas" (nem por ?scope=all), mesmo vendo todos os projetos; só pede mine=true', async () => {
-    const { list } = setupViews(['tasks.scopes.all'], '/tasks?scope=all')
+  it('"Só as suas tarefas" (§48, Ver todas e Finalizadas escondidas): sem "Ver todas" (nem por ?scope=all), mesmo vendo todos os projetos; só pede mine=true', async () => {
+    const { list } = setupViews(['tasks.scopes.all', 'tasks.scopes.finished'], '/tasks?scope=all')
     // a sessão (com o perfil) chega depois da primeira pintura; com um alcance só, sem botões: o nome com o número
     await waitFor(() => expect(screen.getByTestId('task-scope-title').textContent?.replace(/\d+$/, '')).toBe('Minhas tarefas'))
     expect(screen.queryByRole('radiogroup', { name: i18n.t('taskList.scopeLabel') })).toBeNull()
@@ -114,6 +122,101 @@ describe('Lista — Tarefas do perfil (ajuste 23/11)', () => {
   it('Lista oculta: /tasks leva à Caixa de entrada', async () => {
     setupViews(['tasks.screens.list'])
     expect(await screen.findByText('Caixa de entrada aberta')).toBeInTheDocument()
+  })
+
+  it('perfil sem "Ver todas" (§56): Minhas tarefas e Finalizadas, sem Ver todas (nem por ?scope=all)', async () => {
+    setupViews(['tasks.scopes.all'], '/tasks?scope=all')
+    const scope = await screen.findByRole('radiogroup', { name: i18n.t('taskList.scopeLabel') })
+    await waitFor(() => expect(within(scope).getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['Minhas tarefas', 'Finalizadas']))
+    expect(within(scope).getByRole('radio', { name: /Minhas tarefas/ })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('perfil sem "Finalizadas": a escolha guardada (Finalizadas) cai no padrão de quem vê tudo, Ver todas', async () => {
+    window.localStorage.setItem('avanza.taskList.scope.u1', JSON.stringify('finished'))
+    const { list } = setupViews(['tasks.scopes.finished'])
+    const scope = await screen.findByRole('radiogroup', { name: i18n.t('taskList.scopeLabel') })
+    await waitFor(() => expect(within(scope).getAllByRole('radio').map((r) => r.textContent?.replace(/\d+$/, ''))).toEqual(['Minhas tarefas', 'Ver todas']))
+    await waitFor(() => expect(within(scope).getByRole('radio', { name: /Ver todas/ })).toHaveAttribute('aria-checked', 'true'))
+    await waitFor(() => expect(list.mock.calls.filter(([query]) => query.perPage !== 1).at(-1)?.[0].filters).toEqual({ category: OPEN_TASK_CATEGORIES }))
+  })
+
+  it('perfil só com "Finalizadas": o nome com o número, sem botões; pede finished_mine=true', async () => {
+    const { list } = setupViews(['tasks.scopes.mine', 'tasks.scopes.all'])
+    await waitFor(() => expect(screen.getByTestId('task-scope-title').textContent?.replace(/\d+$/, '')).toBe('Finalizadas'))
+    expect(screen.queryByRole('radiogroup', { name: i18n.t('taskList.scopeLabel') })).toBeNull()
+    await waitFor(() => expect(list.mock.calls.filter(([query]) => query.perPage !== 1).at(-1)?.[0].filters).toEqual({ finished_mine: 'true' }))
+  })
+})
+
+describe('Lista — Finalizadas (§56)', () => {
+  const pickFinished = async () => {
+    await screen.findByText(mine.title)
+    await userEvent.click(screen.getByRole('radio', { name: /Finalizadas/ }))
+    await screen.findByText(finished.title)
+  }
+
+  it('três opções, nessa ordem — Minhas tarefas · Finalizadas · Ver todas —, cada uma com o seu número (Finalizadas: todas as que a pessoa finalizou)', async () => {
+    const { list } = setup()
+    const scope = await screen.findByRole('radiogroup', { name: i18n.t('taskList.scopeLabel') })
+    await waitFor(() => expect(within(scope).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Minhas tarefas3', 'Finalizadas7', 'Ver todas12']))
+    // o número não leva os filtros da barra
+    expect(list.mock.calls.some(([query]) => query.perPage === 1 && JSON.stringify(query.filters) === JSON.stringify({ finished_mine: 'true' }))).toBe(true)
+  })
+
+  it('pede finished_mine=true, a última finalizada primeiro, sem as fixadas no topo; a escolha fica guardada', async () => {
+    const { tableCalls } = setup()
+    await pickFinished()
+    const [query, options] = tableCalls().at(-1)!
+    expect(query.filters).toEqual({ finished_mine: 'true' })
+    expect(query.sort).toEqual({ id: 'completed_at', direction: 'desc' })
+    expect(options).toEqual({})
+    expect(window.localStorage.getItem('avanza.taskList.scope.u1')).toBe('"finished"')
+  })
+
+  it('a coluna Prazo vira "Finalizada" (a data da finalização, ordenável); em Minhas tarefas, Prazo de novo', async () => {
+    setup()
+    await pickFinished()
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓↕]/g, '').trim() ?? '')
+    expect(headers.slice(0, 8)).toEqual(['Tarefa', 'Projeto', 'Status', 'Responsável', 'Atribuída a', 'Prioridade', 'Urgência', 'Finalizada'])
+    expect(screen.getByRole('columnheader', { name: /^Finalizada/ })).toHaveAttribute('aria-sort', 'descending')
+    const row = screen.getByText(finished.title).closest('tr')!
+    expect(within(row).getByText(new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(COMPLETED_AT))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: /Minhas tarefas/ }))
+    await screen.findByText(mine.title)
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓↕]/g, '').trim() ?? '').slice(0, 8).at(-1)).toBe('Prazo')
+  })
+
+  it('barra: "Finalizada: qualquer data" no lugar de "Status: Abertas"; "Este mês" manda o mês do calendário de quem olha', async () => {
+    const { tableCalls } = setup()
+    await pickFinished()
+    expect(screen.getAllByRole('combobox').map((c) => c.getAttribute('aria-label'))).toEqual(['Finalizada', 'Empresa', 'Prioridade', 'Urgência', 'Por página'])
+    const period = screen.getByRole('combobox', { name: 'Finalizada' })
+    expect(period).toHaveTextContent('Finalizada: qualquer data')
+    await userEvent.click(period)
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Qualquer data', 'Este mês', 'Mês passado', 'Últimos 90 dias', 'Este ano'])
+    await userEvent.click(screen.getByRole('option', { name: 'Este mês' }))
+    const now = new Date()
+    await waitFor(() =>
+      expect(tableCalls().at(-1)![0].filters).toEqual({
+        finished_mine: 'true',
+        completed_from: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(),
+        completed_to: new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString(),
+      }),
+    )
+    // os demais filtros da barra continuam valendo
+    await userEvent.click(within(screen.getByRole('group', { name: 'Prioridade' })).getByRole('button', { name: 'Alta' }))
+    await waitFor(() => expect(tableCalls().at(-1)![0].filters).toMatchObject({ finished_mine: 'true', priority: 'p1' }))
+  })
+
+  it('um Status ou um Prazo guardados de outra vista não filtram escondidos em Finalizadas', async () => {
+    window.localStorage.setItem('avanza.taskList.scope.u1', JSON.stringify('finished'))
+    window.localStorage.setItem('kamban.table.task-list', JSON.stringify({ filters: { status: 's1', due_date: 'overdue', urgency: 'high' } }))
+    const { tableCalls } = setup()
+    await screen.findByText(finished.title)
+    // (antes de a sessão chegar, a Lista pinta em Minhas tarefas, onde Status e Prazo valem)
+    const inFinished = tableCalls().filter(([query]) => query.filters.finished_mine === 'true')
+    expect(inFinished.length).toBeGreaterThan(0)
+    inFinished.forEach(([query]) => expect(query.filters).toEqual({ finished_mine: 'true', urgency: 'high' }))
   })
 })
 

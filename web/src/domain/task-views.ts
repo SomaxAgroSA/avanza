@@ -3,7 +3,8 @@
  * a Lista, o alcance dela, as caixas da Caixa de entrada e onde o menu Tarefas abre. Só a tela: o que a pessoa pode
  * fazer continua nas permissões. `taskViewsOf` traduz o "O que aparece" para as regras desta tela.
  */
-import { screenKey, shows, startItem, type ScreenSettings } from './screens'
+import { screenKey, shows, startItem, visibleItems, type ScreenSettings } from './screens'
+import { TASK_SCOPES, type TaskScope } from './tasks'
 
 /** Caixas da Caixa de entrada, na ordem da tela. */
 export const INBOX_BOXES = ['received', 'assigned', 'requested', 'all'] as const
@@ -15,23 +16,25 @@ export type PersonalBox = (typeof PERSONAL_BOXES)[number]
 /** Onde o menu Tarefas abre: '' = Lista (como antes); 'inbox' = Recebidas; os demais, a caixa do nome. */
 export type TasksStart = '' | 'inbox' | 'inbox_assigned' | 'inbox_requested' | 'inbox_all'
 /**
- * A Lista: '' = "Minhas tarefas" e "Ver todas" (como antes); 'mine' = só "Minhas tarefas"; 'all' = só "Ver todas";
- * 'hidden' = sem a Lista.
+ * A Lista: '' = mais de um alcance (os botões "Minhas tarefas", "Finalizadas" e "Ver todas" que o perfil mostra);
+ * um alcance ('mine', 'finished' ou 'all') = só ele (o nome no lugar dos botões); 'hidden' = sem a Lista.
  */
-export type TasksList = '' | 'mine' | 'all' | 'hidden'
+export type TasksList = '' | TaskScope | 'hidden'
 /** A caixa Todas da Caixa de entrada (que exige `projects.view_all`): '' = visível; 'hidden' = escondida. */
 export type TasksAllBox = '' | 'hidden'
 
 export interface TaskViews {
   tasksStart: TasksStart
   tasksList: TasksList
+  /** Os alcances da Lista que o perfil mostra, na ordem da tela (§56); [] sem a Lista. */
+  tasksScopes: TaskScope[]
   tasksAllBox: TasksAllBox
   /** Caixas pessoais escondidas ([] = todas visíveis, como antes). */
   tasksHiddenBoxes: PersonalBox[]
 }
 
 /** Como antes dos ajustes (perfil sem escolha). */
-export const DEFAULT_TASK_VIEWS: TaskViews = { tasksStart: '', tasksList: '', tasksAllBox: '', tasksHiddenBoxes: [] }
+export const DEFAULT_TASK_VIEWS: TaskViews = { tasksStart: '', tasksList: '', tasksScopes: [...TASK_SCOPES], tasksAllBox: '', tasksHiddenBoxes: [] }
 
 /** A caixa em que cada entrada abre (a Lista não tem caixa). */
 export const START_BOX: Record<Exclude<TasksStart, ''>, InboxBox> = { inbox: 'received', inbox_assigned: 'assigned', inbox_requested: 'requested', inbox_all: 'all' }
@@ -40,17 +43,19 @@ export const BOX_START: Record<InboxBox, Exclude<TasksStart, ''>> = { received: 
 
 /**
  * As Tarefas do "O que aparece" do perfil (§48): `tasks.screens` (Lista, Caixa de entrada), `tasks.scopes`
- * (Minhas, Ver todas), `tasks.boxes` e o "Abre em" de `tasks.screens` e `tasks.boxes`. Sem a Caixa de entrada,
- * nenhuma caixa.
+ * (Minhas, Finalizadas, Ver todas — sempre ao menos um), `tasks.boxes` e o "Abre em" de `tasks.screens` e
+ * `tasks.boxes`. Sem a Caixa de entrada, nenhuma caixa.
  */
 export function taskViewsOf(screens: ScreenSettings): TaskViews {
   const list = shows(screens, 'tasks.screens.list')
   const inbox = shows(screens, 'tasks.screens.inbox')
-  const tasksList: TasksList = !list ? 'hidden' : !shows(screens, 'tasks.scopes.all') ? 'mine' : !shows(screens, 'tasks.scopes.mine') ? 'all' : ''
+  const tasksScopes: TaskScope[] = list ? visibleItems(screens, 'tasks.scopes') : []
+  const tasksList: TasksList = !list ? 'hidden' : tasksScopes.length === 1 ? tasksScopes[0]! : ''
   const box = startItem(screens, 'tasks.boxes') ?? 'received'
   return {
     tasksStart: startItem(screens, 'tasks.screens') === 'inbox' ? BOX_START[box] : '',
     tasksList,
+    tasksScopes,
     tasksAllBox: inbox && shows(screens, 'tasks.boxes.all') ? '' : 'hidden',
     tasksHiddenBoxes: PERSONAL_BOXES.filter((b) => !inbox || !shows(screens, screenKey('tasks.boxes', b))),
   }

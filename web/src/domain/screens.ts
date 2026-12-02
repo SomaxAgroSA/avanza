@@ -16,7 +16,7 @@ export const SCREEN_CATALOG = {
   'projects.tabs': ['overview', 'charter', 'management', 'tasks', 'report', 'files', 'docs', 'members', 'history', 'settings'],
   'projects.task_views': ['list', 'kanban', 'planning', 'timeline'],
   'tasks.screens': ['list', 'inbox'],
-  'tasks.scopes': ['mine', 'all'],
+  'tasks.scopes': ['mine', 'finished', 'all'],
   'tasks.boxes': ['received', 'assigned', 'requested', 'all'],
   'tasks.views': ['list', 'timeline'],
   'tasks.filters': ['search', 'project', 'priority', 'urgency', 'responsible', 'assignee', 'company'],

@@ -4,8 +4,9 @@ import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, FileCheck2, FileX2, Laptop, UserCheck } from 'lucide-react'
 import { isAppError } from '@/core/errors/app-error'
-import { formatDateTime, formatRelative } from '@/core/utils/format'
+import { formatDate, formatDateTime, formatRelative } from '@/core/utils/format'
 import {
+  COMPLETED_PERIODS,
   DUE_GROUPS,
   TASK_SCOPE_SORT,
   awaitingAssignment,
@@ -71,10 +72,11 @@ export interface TasksTableProps {
    */
   marks?: { report: boolean; itVisible: boolean }
   /**
-   * Lista de tarefas do menu (§44): Minhas (responsável = quem olha) ou Todas. Só as abertas, a menos que o
-   * Status diga outra coisa (o Status parado mostra "Abertas"); Prioridade e Urgência em botões; sem
+   * Lista de tarefas do menu (§44): Minhas (responsável = quem olha), Finalizadas (§56) ou Todas. Só as abertas,
+   * a menos que o Status diga outra coisa (o Status parado mostra "Abertas"); Prioridade e Urgência em botões; sem
    * Responsável na barra e sem "Minhas tarefas primeiro" (o escopo substitui); colunas Tarefa (o título, sem o
-   * código), Projeto, Status, Responsável, Atribuída a, Prioridade, Urgência e Prazo.
+   * código), Projeto, Status, Responsável, Atribuída a, Prioridade, Urgência e Prazo. Em Finalizadas, "Finalizada"
+   * (a data da finalização) no lugar do Prazo e o período da finalização no lugar do Status.
    */
   scope?: TaskScope
   /** Com projeto · Sem projeto (§45; só na Lista de tarefas do menu). */
@@ -88,8 +90,8 @@ export interface TasksTableProps {
 const PERSON_COLUMN = { size: 200, minSize: 120 }
 /** O nome da tarefa na coluna (ajuste 24/11): quebra em até duas linhas e depois corta com "…"; inteiro na dica. */
 const TITLE_CLASS = 'line-clamp-2 break-words font-medium'
-/** Ordem das colunas na Lista de tarefas do menu (§44); as que não estão aqui ficam no fim. */
-const SCOPE_COLUMN_ORDER = ['code', 'project', 'status', 'responsible', 'assignee', 'priority', 'urgency', 'due_date']
+/** Ordem das colunas na Lista de tarefas do menu (§44); as que não estão aqui ficam no fim. "Finalizada" (§56) no lugar do Prazo. */
+const SCOPE_COLUMN_ORDER = ['code', 'project', 'status', 'responsible', 'assignee', 'priority', 'urgency', 'due_date', 'completed_at']
 /** Ações de cada linha ("Colunas e ações"): Excluir desligado por padrão (fica no "⋯" e na página da tarefa). */
 const ROW_ACTION_DEFAULTS = { delete: false }
 /** Ocultas por padrão na Lista de tarefas do menu (continuam em "Colunas"). */
@@ -111,8 +113,9 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
     rowActions: ROW_ACTION_DEFAULTS,
   })
   // só os filtros da barra (ajuste 18/11): Área, Situação, Tipo, Projeto… guardados de antes não filtram escondidos — e saem do navegador
-  // (na Lista de tarefas do menu, também o Responsável: quem decide é o escopo, §44)
-  const filters = useMemo(() => (scope ? scopeBarFilters(table.query.filters) : taskListFilters(table.query.filters)), [table.query.filters, scope])
+  // (na Lista de tarefas do menu, também o Responsável: quem decide é o escopo, §44; em Finalizadas, §56, o Status e o
+  // Prazo, e nas outras vistas o período da finalização)
+  const filters = useMemo(() => (scope ? scopeBarFilters(table.query.filters, scope) : taskListFilters(table.query.filters)), [table.query.filters, scope])
   const { setFilter } = table
   useEffect(() => {
     Object.keys(table.state.filters)
@@ -126,7 +129,8 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
     setSearch(search)
     onSearchApplied?.()
   }, [search, setSearch, onSearchApplied])
-  // Lista de tarefas do menu (§44): cada escopo abre na sua ordem (Minhas pelo prazo; Todas pelas mais recentes)
+  // Lista de tarefas do menu (§44): cada escopo abre na sua ordem (Minhas pelo prazo; Finalizadas pela última
+  // finalizada, §56; Todas pelas mais recentes)
   const { setSort } = table
   useEffect(() => {
     if (scope) setSort(TASK_SCOPE_SORT[scope])
@@ -135,15 +139,18 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
   const [mineFirstChoice, setMineFirst] = useMineFirst()
   const mineFirst = !scope && mineFirstChoice
   const me = useSession().current?.user.id
-  const apiFilters = useMemo(() => (scope ? scopedTaskFilters(filters, scope, kind) : filters), [filters, scope, kind])
+  // em Finalizadas (§56), o período escolhido conta no calendário de agora (o intervalo só muda com os filtros)
+  const apiFilters = useMemo(() => (scope ? scopedTaskFilters(filters, scope, kind, new Date()) : filters), [filters, scope, kind])
   // demanda interna (§45): abre a página inteira (não o painel lateral), lembrando de onde veio
   const openPage = (task: TaskSummary) => void navigate(`/tasks/${task.id}`, { state: { from: { to: '/tasks', place: 'tasks' } } })
   // Lista de tarefas do menu: as fixadas no topo — primeiro as fixadas para mim (§55), depois as para todos (§50); só as
-  // que passam nos filtros
+  // que passam nos filtros. Em Finalizadas (§56), a ordem é só a da finalização: as fixadas não sobem (o 📌 continua)
   const pinning = !!scope
+  const pinnedFirst = pinning && scope !== 'finished'
+  const finishedScope = scope === 'finished'
   const tasks = useTasksList(
     { ...table.query, filters: apiFilters },
-    { ...(projectId ? { projectId } : {}), ...(mineFirst ? { mineFirst: true } : {}), ...(pinning ? { pinnedFirst: true } : {}) },
+    { ...(projectId ? { projectId } : {}), ...(mineFirst ? { mineFirst: true } : {}), ...(pinnedFirst ? { pinnedFirst: true } : {}) },
   )
   const statuses = useStatuses(true)
   const priorities = usePriorities(true)
@@ -182,6 +189,8 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
     [projects.data, t],
   )
   const dueOptions = useMemo(() => DUE_GROUPS.map((group) => ({ value: group, label: t(`tasks.due.${group}`) })), [t])
+  // Finalizadas (§56): o período da finalização (sem escolha, qualquer data)
+  const completedOptions = useMemo(() => COMPLETED_PERIODS.map((period) => ({ value: period, label: t(`taskList.completedPeriods.${period}`) })), [t])
 
   const [viewing, setViewing] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -240,13 +249,18 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
         size: 170,
         // demanda interna: o passo da demanda; tarefa de projeto (com ou sem quem distribui): o status do fluxo, como sempre
         cell: (task) => (task.demand && !task.project ? <DemandStatusBadge status={task.demand.status} /> : <TaskStatusBadge status={task.status} />),
-        filter: {
-          label: t('tasks.fields.status'),
-          options: (statuses.data ?? []).map((s) => ({ value: s.id, label: s.name })),
-          // na Lista de tarefas do menu, sem Status escolhido só vêm as abertas: o filtro diz isso; e, na barra
-          // dela (ajuste 24/11), Status, Empresa, Responsável e Atribuída a ficam juntos, nessa ordem
-          ...(scope ? { allLabel: t('taskList.openStatuses'), barOrder: 1 } : {}),
-        },
+        // em Finalizadas (§56) não há Status para escolher (todas concluídas): no lugar dele, o período da finalização
+        ...(finishedScope
+          ? {}
+          : {
+              filter: {
+                label: t('tasks.fields.status'),
+                options: (statuses.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+                // na Lista de tarefas do menu, sem Status escolhido só vêm as abertas: o filtro diz isso; e, na barra
+                // dela (ajuste 24/11), Status, Empresa, Responsável e Atribuída a ficam juntos, nessa ordem
+                ...(scope ? { allLabel: t('taskList.openStatuses'), barOrder: 1 } : {}),
+              },
+            }),
       },
       {
         id: 'priority',
@@ -342,16 +356,34 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
               ...(scope ? { filter: { label: t('tasks.fields.project'), options: projectOptions, placement: 'column' as const } } : {}),
             } satisfies DataTableColumn<TaskSummary>,
           ]),
-      {
-        id: 'due_date',
-        header: t('tasks.fields.dueDate'),
-        sortable: true,
-        size: 130,
-        // demanda interna: prazo com data e hora
-        cell: (task) => (task.demand ? <DemandDateTime date={task.demand.dueAt} className="text-muted" /> : <DueDate task={task} showLabel={!!scope} />),
-        // só no funil da coluna (ajuste 24/11): vencidas, hoje, próximos 7 dias, mais adiante, sem prazo
-        ...(scope ? { filter: { label: t('tasks.fields.dueDate'), variant: 'menu' as const, placement: 'column' as const, options: dueOptions } } : {}),
-      },
+      finishedScope
+        ? ({
+            // Finalizadas (§56): no lugar do Prazo, o dia da finalização (no calendário de quem olha, como o filtro)
+            id: 'completed_at',
+            header: t('taskList.completedAt'),
+            sortable: true,
+            size: 130,
+            cell: (task) =>
+              task.completedAt ? (
+                <time className="whitespace-nowrap text-muted" dateTime={task.completedAt.toISOString()} title={formatDateTime(task.completedAt, locale)}>
+                  {formatDate(task.completedAt, locale)}
+                </time>
+              ) : (
+                <span className="text-subtle">—</span>
+              ),
+            // na barra, no lugar de "Status: Abertas": "Finalizada: qualquer data" (um período por vez)
+            filter: { label: t('taskList.completedAt'), allLabel: t('taskList.completedAny'), allOptionLabel: t('taskList.completedAnyOption'), options: completedOptions, barOrder: 1 },
+          } satisfies DataTableColumn<TaskSummary>)
+        : ({
+            id: 'due_date',
+            header: t('tasks.fields.dueDate'),
+            sortable: true,
+            size: 130,
+            // demanda interna: prazo com data e hora
+            cell: (task) => (task.demand ? <DemandDateTime date={task.demand.dueAt} className="text-muted" /> : <DueDate task={task} showLabel={!!scope} />),
+            // só no funil da coluna (ajuste 24/11): vencidas, hoje, próximos 7 dias, mais adiante, sem prazo
+            ...(scope ? { filter: { label: t('tasks.fields.dueDate'), variant: 'menu' as const, placement: 'column' as const, options: dueOptions } } : {}),
+          } satisfies DataTableColumn<TaskSummary>),
       // elemento da Gestão que a tarefa executa (quem vê a Gestão); oculta por padrão
       ...(canViewPlan
         ? [
@@ -411,7 +443,7 @@ export function TasksTable({ tableId, projectId, search, onSearchApplied, action
         ),
       },
     ],
-    [t, locale, statuses.data, priorities.data, projectId, canViewPlan, canEdit, urgencyOptions, areas.data, companies.data, mineFirst, me, scope, peopleOptions, projectOptions, dueOptions],
+    [t, locale, statuses.data, priorities.data, projectId, canViewPlan, canEdit, urgencyOptions, areas.data, companies.data, mineFirst, me, scope, finishedScope, peopleOptions, projectOptions, dueOptions, completedOptions],
   )
   const ordered = useMemo(() => {
     if (!scope) return columns

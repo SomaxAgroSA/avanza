@@ -135,6 +135,8 @@ const SORTABLE = {
   due_date: 'due_date',
   priority: 'priority',
   status: 'status',
+  // Finalizadas (§56): a última finalizada primeiro; sem data, por último
+  completed_at: 'completed_at',
 }
 
 /** "a,b,a" → ['a', 'b']; vazio → undefined (sem filtro). */
@@ -186,6 +188,12 @@ const LIST_SCHEMA = {
   kind: [rules.oneOf(['project', 'demand'])],
   // "Minhas tarefas" (§44/§45): atribuídas a mim e as demandas que pedi ou recebi
   mine: [rules.custom((value) => (value === 'true' || value === 'false' ? null : 'invalid_option'))],
+  // "Finalizadas" (§56): as concluídas (categoria done, nunca as canceladas) que fiz, passei a outra pessoa ou, no
+  // fluxo do responsável, pedi ou recebi; sozinho já quer dizer "concluídas"
+  finished_mine: [rules.custom((value) => (value === 'true' || value === 'false' ? null : 'invalid_option'))],
+  // período da finalização (§56), instantes ISO: de (inclusive) até (exclusive); o navegador calcula pelo calendário local
+  completed_from: [rules.isoDate()],
+  completed_to: [rules.isoDate()],
 }
 
 /** Na demanda interna (§45), a edição comum só mexe nestes; o resto é do fluxo da demanda (ou não se aplica). */
@@ -802,11 +810,15 @@ function createTaskService(deps) {
         company_id: pick('company_id'),
         kind: pick('kind'),
         mine: pick('mine'),
+        finished_mine: pick('finished_mine'),
+        completed_from: pick('completed_from'),
+        completed_to: pick('completed_to'),
         due: pick('due'),
         due_today: pick('due_today'),
       },
       LIST_SCHEMA,
     )
+    if (filters.completed_from && filters.completed_to && filters.completed_to < filters.completed_from) throw invalid({ completed_to: 'to_before_from' })
     const pagination = parsePagination(q)
     if (!rbac.can(ctx.principal, 'projects.view')) return { items: [], meta: buildPageMeta(pagination, 0) }
 
@@ -840,6 +852,10 @@ function createTaskService(deps) {
       scope: { userId: ctx.principal.userId, viewAll, areaMates: viewAll ? [] : demandDomain.areaMatesOf(await taskAccess.areas(), ctx.principal.userId) },
       kind: filters.kind,
       mineId: filters.mine === 'true' ? ctx.principal.userId : undefined,
+      // Finalizadas (§56): o repositório já limita às concluídas; o período vale para qualquer lista
+      finishedById: filters.finished_mine === 'true' ? ctx.principal.userId : undefined,
+      completedFrom: filters.completed_from,
+      completedTo: filters.completed_to,
       projectId: filters.project_id,
       typeId: filters.task_type_id,
       statusIds,
