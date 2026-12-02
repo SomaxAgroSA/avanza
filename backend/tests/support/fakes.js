@@ -524,6 +524,8 @@ function createFakeRepositories(store) {
     created: (t) => t.createdAt.getTime(),
     updated: (t) => t.updatedAt.getTime(),
     due_date: (t) => (t.dueDate ? t.dueDate.getTime() : Infinity),
+    // sem data = null: sempre por último, nas duas direções (como o repositório real)
+    completed_at: (t) => (t.completedAt ? new Date(t.completedAt).getTime() : null),
     priority: (t) => (store.priorities.find((p) => p.id === t.priorityId) || { order: 999 }).order,
     status: (t) => (store.statuses.find((p) => p.id === t.statusId) || { order: 999 }).order,
   }
@@ -806,6 +808,16 @@ function createFakeRepositories(store) {
       if (query.kind === 'project') items = items.filter((t) => !internal(t))
       if (query.kind === 'demand') items = items.filter((t) => internal(t))
       if (query.mineId) items = items.filter((t) => t.assigneeId === query.mineId || (!!t.demandStatus && (t.reporterId === query.mineId || t.demandOwnerId === query.mineId)))
+      // Finalizadas (§56): concluídas (nunca canceladas) que fiz, passei a outra pessoa ou, no fluxo, pedi ou recebi
+      if (query.finishedById) {
+        const me = query.finishedById
+        const done = (t) => (store.statuses.find((s) => s.id === t.statusId) || {}).category === 'done'
+        items = items.filter(
+          (t) => done(t) && (t.assigneeId === me || (t.demandPastAssignees || []).includes(me) || (!!t.demandStatus && (t.reporterId === me || t.demandOwnerId === me))),
+        )
+      }
+      if (query.completedFrom) items = items.filter((t) => !!t.completedAt && new Date(t.completedAt) >= query.completedFrom)
+      if (query.completedTo) items = items.filter((t) => !!t.completedAt && new Date(t.completedAt) < query.completedTo)
       if (query.demandBox) {
         const box = query.demandBox
         if (box.box === 'assigned') {
@@ -880,6 +892,10 @@ function createFakeRepositories(store) {
         for (const s of sorts) {
           const va = TASK_SORT[s.column](a)
           const vb = TASK_SORT[s.column](b)
+          if (va === null || vb === null) {
+            if (va !== vb) return va === null ? 1 : -1
+            continue
+          }
           if (va !== vb) return (va > vb ? 1 : -1) * (s.direction === 'DESC' ? -1 : 1)
         }
         return 0

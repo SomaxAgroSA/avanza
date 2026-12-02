@@ -471,6 +471,66 @@ describe('application/demands — visibilidade', () => {
   })
 })
 
+describe('application/tasks — Finalizadas da Lista (§56)', () => {
+  /**
+   * DEM-1: pedida pela Ana, recebida pelo César, passou do Jorge para o Carlos, concluída em 10/11. CRM-1: do
+   * César, concluída em 20/11 (Admin aparece como quem pediu, sem o fluxo do responsável). CRM-2 aberta e CRM-3
+   * cancelada, ambas do César.
+   */
+  async function finished() {
+    const s = await setup()
+    const cancelled = await createLookupService(s.deps, 'status').create(s.ctx.admin, { key: 'CANCEL', name: 'Cancelado', category: 'cancelled', color: 'red' })
+    const projectTask = (title) =>
+      s.tasks.createTask(s.ctx.cesar, { project_id: s.project.id, task_type_id: s.types.dev.id, title, assignee_id: s.users.cesar.id, custom_values: { versao: '1' } })
+    const demand = await s.demands.createDemand(s.ctx.ana, newDemand(s))
+    await s.deps.taskRepository.update(demand.id, {
+      statusId: s.statuses.done.id,
+      demandStatus: 'done',
+      assigneeId: s.users.carlos.id,
+      demandPastAssignees: [s.users.jorge.id],
+      completedAt: new Date('2026-11-10T15:00:00.000Z'),
+    })
+    const done = await projectTask('Concluída')
+    await s.deps.taskRepository.update(done.id, { statusId: s.statuses.done.id, reporterId: s.users.admin.id, completedAt: new Date('2026-11-20T12:00:00.000Z') })
+    await projectTask('Aberta')
+    const gone = await projectTask('Cancelada')
+    await s.deps.taskRepository.update(gone.id, { statusId: cancelled.id, completedAt: new Date('2026-11-25T12:00:00.000Z') })
+    const codes = async (name, query) => (await s.tasks.listTasks(s.ctx[name], Object.assign({ finished_mine: 'true', sort: '-completed_at' }, query))).items.map((t) => t.code)
+    return Object.assign(s, { codes })
+  }
+
+  it('finished_mine: as concluídas (nunca as canceladas nem as abertas) que a pessoa executou, passou a outra ou, no fluxo, pediu ou recebeu', async () => {
+    const s = await finished()
+    // a última finalizada primeiro
+    assert.deepEqual(await s.codes('cesar'), ['CRM-1', 'DEM-1'])
+    assert.deepEqual(await s.codes('carlos'), ['DEM-1'])
+    assert.deepEqual(await s.codes('jorge'), ['DEM-1'])
+    assert.deepEqual(await s.codes('ana'), ['DEM-1'])
+    // quem pediu uma tarefa sem o fluxo do responsável não a finalizou (o Admin vê todas, mas nenhuma é dele)
+    assert.deepEqual(await s.codes('admin'), [])
+    assert.deepEqual(await s.codes('fabi'), [])
+    // sozinho já quer dizer "concluídas": uma categoria aberta junto não traz nada
+    assert.deepEqual(await s.codes('cesar', { category: 'backlog,todo,in_progress' }), [])
+    assert.deepEqual(await s.codes('cesar', { finished_mine: 'false' }), ['CRM-3', 'CRM-1', 'DEM-1', 'CRM-2'])
+    // ordem pela data de finalização (sem data, por último)
+    assert.deepEqual(await s.codes('cesar', { sort: 'completed_at' }), ['DEM-1', 'CRM-1'])
+    assert.equal(await codeOf(() => s.tasks.listTasks(s.ctx.cesar, { finished_mine: 'sim' })), 'VALIDATION_ERROR:{"finished_mine":"invalid_option"}')
+  })
+
+  it('completed_from (inclusive) e completed_to (exclusive): o período da finalização, em instantes ISO', async () => {
+    const s = await finished()
+    assert.deepEqual(await s.codes('cesar', { completed_from: '2026-11-15T03:00:00.000Z' }), ['CRM-1'])
+    assert.deepEqual(await s.codes('cesar', { completed_to: '2026-11-15T03:00:00.000Z' }), ['DEM-1'])
+    assert.deepEqual(await s.codes('cesar', { completed_from: '2026-11-10T15:00:00.000Z', completed_to: '2026-11-20T12:00:00.000Z' }), ['DEM-1'])
+    assert.deepEqual(await s.codes('cesar', { completed_from: '2026-12-01T03:00:00.000Z' }), [])
+    assert.equal(await codeOf(() => s.tasks.listTasks(s.ctx.cesar, { completed_from: 'ontem' })), 'VALIDATION_ERROR:{"completed_from":"invalid_date"}')
+    assert.equal(
+      await codeOf(() => s.tasks.listTasks(s.ctx.cesar, { completed_from: '2026-11-20T00:00:00.000Z', completed_to: '2026-11-10T00:00:00.000Z' })),
+      'VALIDATION_ERROR:{"completed_to":"to_before_from"}',
+    )
+  })
+})
+
 describe('application/demands — fluxo', () => {
   async function opened() {
     const s = await setup()

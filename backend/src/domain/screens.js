@@ -30,8 +30,8 @@ const SCREEN_GROUPS = Object.freeze([
   group('projects', 'projects.task_views', ['list', 'kanban', 'planning', 'timeline']),
   // Tarefas: a Lista e a Caixa de entrada (antes roles.tasks_list 'hidden' e tasks_start, 0034)
   group('tasks', 'tasks.screens', ['list', 'inbox'], true),
-  // a Lista: "Minhas tarefas" e "Ver todas" (antes roles.tasks_list 'mine')
-  group('tasks', 'tasks.scopes', ['mine', 'all']),
+  // a Lista: "Minhas tarefas", "Finalizadas" (§56: as concluídas por quem olha) e "Ver todas" (antes roles.tasks_list 'mine')
+  group('tasks', 'tasks.scopes', ['mine', 'finished', 'all']),
   // caixas da Caixa de entrada (antes roles.tasks_hidden_boxes e tasks_all_box, 0034/0035)
   group('tasks', 'tasks.boxes', ['received', 'assigned', 'requested', 'all'], true),
   // visões da Caixa de entrada: Lista e Linha do tempo (Gantt)

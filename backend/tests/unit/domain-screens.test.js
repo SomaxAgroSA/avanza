@@ -22,6 +22,14 @@ describe('"O que aparece" por perfil (domain/screens, §48)', () => {
     assert.deepEqual([...new Set(SCREEN_GROUPS.map((g) => g.module))], ['tracking', 'projects', 'tasks', 'docs', 'settings'])
   })
 
+  it('a Lista de tarefas tem três alcances, na ordem da tela: Minhas tarefas, Finalizadas (§56) e Ver todas', () => {
+    assert.deepEqual(SCREEN_GROUPS.find((g) => g.id === 'tasks.scopes').items, ['mine', 'finished', 'all'])
+    // visível por padrão (o perfil guarda só o que esconde); sempre fica ao menos um
+    assert.deepEqual(visibleItems([], 'tasks.scopes'), ['mine', 'finished', 'all'])
+    assert.equal(hiddenScreensIssue(['tasks.scopes.mine', 'tasks.scopes.all']), null)
+    assert.equal(hiddenScreensIssue(['tasks.scopes.mine', 'tasks.scopes.finished', 'tasks.scopes.all']), 'required')
+  })
+
   it('o catálogo do web (web/src/domain/screens.ts) é o mesmo: grupos, itens e "Abre em"', () => {
     const source = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../../web/src/domain/screens.ts'), 'utf8')
     const catalog = source.slice(source.indexOf('export const SCREEN_CATALOG = {'), source.indexOf('} as const'))
