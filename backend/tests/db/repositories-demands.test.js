@@ -182,4 +182,47 @@ describe('repositórios — demandas internas (Postgres)', () => {
     assert.equal(fromInbox.demandStatus, 'in_progress')
     assert.equal(activity.find((x) => x.id === p1.id).demandStatus, '')
   })
+
+  it('Finalizadas da Lista (§56): concluídas que a pessoa executou, passou a outra ou, no fluxo, pediu ou recebeu; período e ordem pela finalização', async () => {
+    const done = await t.db.one(`SELECT id FROM task_statuses WHERE category = 'done' ORDER BY "order" LIMIT 1`)
+    const cancelled = await t.db.one(`SELECT id FROM task_statuses WHERE category = 'cancelled' ORDER BY "order" LIMIT 1`)
+    const at = (iso) => new Date(iso)
+    // demanda interna: pedida pela Ana, recebida pelo César, passou do Jorge para o Carlos, concluída em 10/11
+    const f1 = await seed(inbox, {
+      statusId: done.id,
+      reporterId: u.ana.id,
+      demandStatus: 'done',
+      demandOwnerId: u.cesar.id,
+      assigneeId: u.carlos.id,
+      demandPastAssignees: [u.jorge.id],
+      completedAt: at('2026-11-10T15:00:00.000Z'),
+    })
+    // tarefa de projeto do César, concluída em 20/11; a Fabi aparece como quem pediu, mas sem o fluxo do responsável
+    const f2 = await seed(regular, { statusId: done.id, assigneeId: u.cesar.id, reporterId: u.fabi.id, completedAt: at('2026-11-20T12:00:00.000Z') })
+    // cancelada e aberta do César: ficam de fora (as dos testes anteriores também estão abertas)
+    await seed(regular, { statusId: cancelled.id, assigneeId: u.cesar.id, completedAt: at('2026-11-25T12:00:00.000Z') })
+    await seed(regular, { assigneeId: u.cesar.id })
+    const sortBy = (direction) => [{ column: 'completed_at', direction }]
+    const query = (user, extra) => Object.assign({ scope: { userId: user.id, viewAll: true }, finishedById: user.id, sort: sortBy('DESC'), pagination: page }, extra)
+    const finished = async (user, extra) => (await tasks.list(query(user, extra))).items.map((x) => x.id)
+
+    // a última finalizada primeiro
+    assert.deepEqual(await finished(u.cesar), [f2.id, f1.id])
+    assert.equal((await tasks.list(query(u.cesar))).total, 2)
+    assert.deepEqual(await finished(u.carlos), [f1.id])
+    assert.deepEqual(await finished(u.jorge), [f1.id])
+    assert.deepEqual(await finished(u.ana), [f1.id])
+    assert.deepEqual(await finished(u.fabi), [])
+    assert.deepEqual(await finished(u.cesar, { sort: sortBy('ASC') }), [f1.id, f2.id])
+    // período da finalização: de (inclusive) até (exclusive)
+    assert.deepEqual(await finished(u.cesar, { completedFrom: at('2026-11-15T03:00:00.000Z') }), [f2.id])
+    assert.deepEqual(await finished(u.cesar, { completedTo: at('2026-11-20T12:00:00.000Z') }), [f1.id])
+    assert.deepEqual(await finished(u.cesar, { completedFrom: at('2026-11-10T15:00:00.000Z'), completedTo: at('2026-11-10T15:00:00.001Z') }), [f1.id])
+    assert.deepEqual(await finished(u.cesar, { completedFrom: at('2026-12-01T03:00:00.000Z') }), [])
+    // sempre dentro do que a pessoa vê: sem ver todos os projetos, o Jorge (fora do CRM) tem a demanda que passou
+    const own = (user) => ({ scope: { userId: user.id, viewAll: false, areaMates: [] } })
+    assert.deepEqual(await finished(u.jorge, own(u.jorge)), [f1.id])
+    assert.deepEqual(await finished(u.cesar, own(u.cesar)), [f2.id, f1.id])
+    assert.deepEqual(await finished(u.fabi, own(u.fabi)), [])
+  })
 })
