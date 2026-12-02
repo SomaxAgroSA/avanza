@@ -418,6 +418,35 @@ describe('AppDataTable — Colunas e ações', () => {
     renderWithProviders(<Harness2 />)
     expect(screen.getByRole('combobox', { name: 'Status' })).toHaveTextContent('Status: Abertas')
   })
+
+  it('com allOptionLabel, a opção sem filtro tem o seu próprio rótulo; parado continua "Nome: allLabel" (§56)', async () => {
+    function Harness3() {
+      const api = useDataTableState('all-option-label')
+      return (
+        <AppDataTable
+          tableId="all-option-label"
+          caption="Rótulo da opção"
+          columns={[
+            {
+              id: 'done',
+              header: 'Finalizada',
+              cell: (r: Row) => r.status,
+              filter: { label: 'Finalizada', allLabel: 'qualquer data', allOptionLabel: 'Qualquer data', options: [{ value: 'm', label: 'Este mês' }] },
+            },
+          ]}
+          data={rows}
+          total={rows.length}
+          getRowId={(r) => r.id}
+          table={api}
+        />
+      )
+    }
+    renderWithProviders(<Harness3 />)
+    const select = screen.getByRole('combobox', { name: 'Finalizada' })
+    expect(select).toHaveTextContent('Finalizada: qualquer data')
+    await userEvent.click(select)
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Qualquer data', 'Este mês'])
+  })
 })
 
 describe('AppDataTable — nomes das colunas (§44)', () => {

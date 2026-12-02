@@ -714,6 +714,7 @@
           },
           "scopes": {
             "mine": "Minhas tarefas",
+            "finished": "Finalizadas",
             "all": "Ver todas"
           },
           "boxes": {
@@ -2098,7 +2099,17 @@
     "viewList": "Lista",
     "viewDemands": "Caixa de entrada",
     "viewDemandsShort": "Caixa",
-    "openStatuses": "Abertas"
+    "openStatuses": "Abertas",
+    "finished": "Finalizadas",
+    "completedAt": "Finalizada",
+    "completedAny": "qualquer data",
+    "completedAnyOption": "Qualquer data",
+    "completedPeriods": {
+      "this_month": "Este mês",
+      "last_month": "Mês passado",
+      "last_90_days": "Últimos 90 dias",
+      "this_year": "Este ano"
+    }
   },
   "tags": {
     "title": "Tags",

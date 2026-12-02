@@ -1430,6 +1430,10 @@ const TASK_FILTERS: Record<string, string> = {
   // Lista de tarefas do menu (§45): "Minhas" (atribuídas + demandas pedidas ou recebidas) e Com/Sem projeto
   mine: 'mine',
   kind: 'kind',
+  // "Finalizadas" (§56): as concluídas por quem olha e o período da finalização (instantes ISO do calendário local)
+  finished_mine: 'finished_mine',
+  completed_from: 'completed_from',
+  completed_to: 'completed_to',
 }
 
 /** Demandas internas (§45): caixas, números, equipe e as ações do fluxo. */

@@ -312,7 +312,7 @@ export function mentionQueryAt(text: string, caret: number): { start: number; qu
   return { start: at, query }
 }
 
-export const TASK_SORTS = ['code', 'title', 'created_at', 'updated_at', 'due_date', 'priority', 'status'] as const
+export const TASK_SORTS = ['code', 'title', 'created_at', 'updated_at', 'due_date', 'priority', 'status', 'completed_at'] as const
 
 /** Tarefa encerrada (concluída ou cancelada). */
 /**
@@ -336,19 +336,53 @@ export function awaitingAssignment(task: Pick<TaskSummary, 'assignee' | 'demand'
 }
 
 /**
- * Lista de tarefas do menu (§44): "Minhas tarefas" (atribuídas a quem olha) ou "Ver todas" (as dos projetos
- * que a pessoa vê). Abre em "Ver todas" para quem vê todos os projetos (`projects.view_all`) e em "Minhas"
- * para os demais; depois, a última escolha da pessoa. A barra tem Status, Prioridade e Urgência — o
- * Responsável sai, o escopo decide.
+ * Lista de tarefas do menu (§44): "Minhas tarefas" (atribuídas a quem olha), "Finalizadas" (§56: as concluídas
+ * por quem olha) ou "Ver todas" (as dos projetos que a pessoa vê), nessa ordem. Abre em "Ver todas" para quem vê
+ * todos os projetos (`projects.view_all`) e em "Minhas" para os demais; depois, a última escolha da pessoa. A barra
+ * tem Status, Prioridade e Urgência — o Responsável sai, o escopo decide.
  */
-export type TaskScope = 'mine' | 'all'
+export const TASK_SCOPES = ['mine', 'finished', 'all'] as const
+export type TaskScope = (typeof TASK_SCOPES)[number]
 
-/** Escopo com que a Lista abre: a última escolha guardada ou, sem ela, "Ver todas" para quem vê tudo. */
-export function initialTaskScope(stored: unknown, seesAll: boolean): TaskScope {
-  if (stored === 'mine' || stored === 'all') return stored
-  return seesAll ? 'all' : 'mine'
+export const isTaskScope = (value: unknown): value is TaskScope => (TASK_SCOPES as readonly unknown[]).includes(value)
+
+/**
+ * Escopo com que a Lista abre: a última escolha guardada, se o perfil a mostra (`visible`, §48); senão "Ver todas"
+ * para quem vê tudo e "Minhas tarefas" para os demais; se o perfil esconde esse também, o primeiro visível.
+ */
+export function initialTaskScope(stored: unknown, seesAll: boolean, visible: readonly TaskScope[] = TASK_SCOPES): TaskScope {
+  if (isTaskScope(stored) && visible.includes(stored)) return stored
+  const preferred: TaskScope = seesAll ? 'all' : 'mine'
+  return visible.includes(preferred) ? preferred : (visible[0] ?? preferred)
 }
 export const TASK_SCOPE_FILTERS = ['status', 'priority', 'urgency', 'company', 'responsible', 'assignee', 'project', 'due_date'] as const
+
+/**
+ * Filtros da barra em "Finalizadas" (§56): o período da finalização (`completed_at`, no lugar do Status) e os demais
+ * da Lista; sem Status (todas concluídas) e sem Prazo (a coluna vira "Finalizada").
+ */
+export const FINISHED_SCOPE_FILTERS = ['completed_at', 'priority', 'urgency', 'company', 'responsible', 'assignee', 'project'] as const
+
+/** O filtro "Finalizada" (§56): sem escolha, qualquer data; os períodos contam no calendário de quem olha. */
+export const COMPLETED_PERIODS = ['this_month', 'last_month', 'last_90_days', 'this_year'] as const
+export type CompletedPeriod = (typeof COMPLETED_PERIODS)[number]
+
+/**
+ * Intervalo de um período do filtro "Finalizada" (§56) em instantes ISO — `from` inclusive, `to` exclusive —, pelo
+ * calendário local de quem olha (meia-noite local): este mês, o mês passado, os últimos 90 dias (de 89 dias atrás até
+ * amanhã, contando hoje) e este ano. Sem período (qualquer data) ou com um valor desconhecido: null.
+ */
+export function completedRange(period: string | undefined, now: Date = new Date()): { from: string; to: string } | null {
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const day = now.getDate()
+  const at = (y: number, m: number, d: number) => new Date(y, m, d).toISOString()
+  if (period === 'this_month') return { from: at(year, month, 1), to: at(year, month + 1, 1) }
+  if (period === 'last_month') return { from: at(year, month - 1, 1), to: at(year, month, 1) }
+  if (period === 'last_90_days') return { from: at(year, month, day - 89), to: at(year, month, day + 1) }
+  if (period === 'this_year') return { from: at(year, 0, 1), to: at(year + 1, 0, 1) }
+  return null
+}
 
 /**
  * Grupos do filtro Prazo (ajuste 24/11/2026), em relação a hoje: vencidas, hoje, os próximos 7 dias, mais
@@ -368,16 +402,24 @@ export type TaskKind = 'all' | 'project' | 'demand'
 /** Categorias de status das tarefas abertas (o filtro `category` da API). */
 export const OPEN_TASK_CATEGORIES = 'backlog,todo,in_progress'
 
-/** Ordem inicial de cada escopo: Minhas pelo prazo (sem prazo no fim, o servidor garante); Todas pelas movidas mais recentes. */
+/**
+ * Ordem inicial de cada escopo: Minhas pelo prazo (sem prazo no fim, o servidor garante); Finalizadas pela última
+ * finalizada (§56); Todas pelas movidas mais recentes.
+ */
 export const TASK_SCOPE_SORT: Record<TaskScope, SortState> = {
   mine: { id: 'due_date', direction: 'asc' },
+  finished: { id: 'completed_at', direction: 'desc' },
   all: { id: 'updated_at', direction: 'desc' },
 }
 
-/** Só os filtros da barra da Lista de tarefas (um filtro antigo guardado, inclusive Responsável, não filtra escondido). */
-export function scopeBarFilters(filters: Record<string, string>): Record<string, string> {
+/**
+ * Só os filtros da barra do escopo (um filtro antigo guardado, inclusive Responsável, não filtra escondido): em
+ * Finalizadas, o período da finalização no lugar do Status e sem o Prazo (§56); nos outros, os de sempre.
+ */
+export function scopeBarFilters(filters: Record<string, string>, scope: TaskScope = 'mine'): Record<string, string> {
   const kept: Record<string, string> = {}
-  TASK_SCOPE_FILTERS.forEach((id) => {
+  const ids: readonly string[] = scope === 'finished' ? FINISHED_SCOPE_FILTERS : TASK_SCOPE_FILTERS
+  ids.forEach((id) => {
     if (filters[id]) kept[id] = filters[id]
   })
   return kept
@@ -386,10 +428,12 @@ export function scopeBarFilters(filters: Record<string, string>): Record<string,
 /**
  * O que a Lista de tarefas pede à API: os filtros da barra + o escopo (Minhas = `mine=true`: as atribuídas
  * a quem olha e as demandas que ela pediu ou recebeu, §45), Com/Sem projeto (`kind`) e, sem Status
- * escolhido, só as abertas — escolher um Status (aberto ou encerrado) mostra esse status.
+ * escolhido, só as abertas — escolher um Status (aberto ou encerrado) mostra esse status. Finalizadas (§56):
+ * `finished_mine=true` (o servidor decide quais são, já só as concluídas) e o período escolhido vira
+ * `completed_from`/`completed_to` pelo calendário de quem olha (`now`).
  */
-export function scopedTaskFilters(filters: Record<string, string>, scope: TaskScope, kind: TaskKind = 'all'): Record<string, string> {
-  const out = scopeBarFilters(filters)
+export function scopedTaskFilters(filters: Record<string, string>, scope: TaskScope, kind: TaskKind = 'all', now: Date = new Date()): Record<string, string> {
+  const out = scopeBarFilters(filters, scope)
   if (scope === 'mine') out.mine = 'true'
   // Projeto "Demanda interna" (ajuste 25/11, no lugar do antigo "Sem projeto"): as tarefas sem projeto
   if (out.project === INTERNAL_PROJECT) {
@@ -397,12 +441,26 @@ export function scopedTaskFilters(filters: Record<string, string>, scope: TaskSc
     out.kind = 'demand'
   }
   if (kind !== 'all') out.kind = kind
+  if (scope === 'finished') {
+    const range = completedRange(out.completed_at, now)
+    delete out.completed_at
+    out.finished_mine = 'true'
+    if (range) {
+      out.completed_from = range.from
+      out.completed_to = range.to
+    }
+    return out
+  }
   if (!out.status) out.category = OPEN_TASK_CATEGORIES
   return out
 }
 
-/** Quantas abertas há em cada escopo (os números de "Minhas tarefas (n)" e "Ver todas (n)"), sem os filtros da barra. */
+/**
+ * Os números de "Minhas tarefas (n)", "Finalizadas (n)" e "Ver todas (n)", sem os filtros da barra: as abertas de
+ * cada escopo e, em Finalizadas, todas as que a pessoa finalizou (§56).
+ */
 export function scopeCountFilters(scope: TaskScope, kind: TaskKind = 'all'): Record<string, string> {
+  if (scope === 'finished') return { finished_mine: 'true', ...(kind !== 'all' ? { kind } : {}) }
   return {
     ...(scope === 'mine' ? { mine: 'true' } : {}),
     ...(kind !== 'all' ? { kind } : {}),

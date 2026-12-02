@@ -5,7 +5,7 @@ import { cn } from '@/core/utils/cn'
 import { AppPopover } from '../AppPopover'
 import { AppSelect, SELECT_ALL } from '../AppSelect'
 import { FilterOptionsPanel } from './ColumnFilter'
-import { filterValues } from './filter-values'
+import { allOptionLabelOf, filterValues } from './filter-values'
 import { filterTriggerClass } from './filter-styles'
 
 export interface TableFilterDef {
@@ -21,6 +21,11 @@ export interface TableFilterDef {
   variant?: 'select' | 'buttons' | 'menu'
   /** O que vale sem nada escolhido (ex.: "Abertas"): parado mostra "Status: Abertas" e é o rótulo da opção sem filtro. */
   allLabel?: string
+  /**
+   * Rótulo da opção sem filtro na lista, quando difere do que aparece parado (ex.: "Finalizada: qualquer data" parado e
+   * "Qualquer data" na lista, §56). Sem ele, `allLabel`.
+   */
+  allOptionLabel?: string
   /** `column`: só no funil da coluna, fora da barra (ex.: Projeto, Prazo). Padrão: na barra e na coluna. */
   placement?: 'both' | 'column'
   /** Posição entre os filtros da barra (menor primeiro); sem ela, a ordem das colunas. */
@@ -48,7 +53,7 @@ export function FilterSelect({ filter, value, onChange }: FilterProps) {
       aria-label={filter.label}
       value={active ? value : SELECT_ALL}
       onValueChange={(next) => onChange(next === SELECT_ALL ? undefined : next)}
-      options={[{ value: SELECT_ALL, label: filter.allLabel ?? t('common.all') }, ...filter.options]}
+      options={[{ value: SELECT_ALL, label: allOptionLabelOf(filter, t('common.all')) }, ...filter.options]}
       renderValue={
         active ? (
           <>
@@ -154,7 +159,7 @@ function CompactFilterSelect({ filter, value, onChange }: FilterProps) {
       aria-label={filter.label}
       value={first ?? SELECT_ALL}
       onValueChange={(next) => onChange(next === SELECT_ALL ? undefined : next)}
-      options={[{ value: SELECT_ALL, label: filter.allLabel ?? t('common.all') }, ...filter.options]}
+      options={[{ value: SELECT_ALL, label: allOptionLabelOf(filter, t('common.all')) }, ...filter.options]}
       renderValue={
         shown ? (
           <>

@@ -3,6 +3,7 @@ import ptBR from './locales/pt-BR.json'
 import en from './locales/en.json'
 import es from './locales/es.json'
 import { PERMISSION_CODES } from '@/domain/permissions'
+import { SCREEN_KEYS } from '@/domain/screens'
 
 function keys(obj: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([key, value]) =>
@@ -24,5 +25,10 @@ describe('i18n', () => {
     for (const code of PERMISSION_CODES) {
       expect((ptBR.permissions.codes as Record<string, string>)[code], code).toBeTruthy()
     }
+  })
+
+  it('todas as partes do "O que aparece" (§48) têm nome em roles.screens.items', () => {
+    const named = new Set(keys(ptBR.roles.screens.items as Record<string, unknown>))
+    for (const key of SCREEN_KEYS) expect(named.has(key), key).toBe(true)
   })
 })

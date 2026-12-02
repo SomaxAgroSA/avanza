@@ -88,6 +88,14 @@ describe('vínculo tarefa ↔ elemento da Gestão (dados)', () => {
     expect((get.mock.calls.at(-1) as unknown as [string, { query: Record<string, unknown> }])[1].query.due_today).toBeUndefined()
   })
 
+  it('repositório: Finalizadas (§56) — finished_mine, o período da finalização e a ordem por completed_at', async () => {
+    const get = vi.fn(() => Promise.resolve({ data: [taskDto], meta: { page: 1, perPage: 20, total: 1, totalPages: 1 } }))
+    const repo = createHttpTaskRepository({ get } as unknown as ApiClient)
+    const filters = { finished_mine: 'true', completed_from: '2026-11-01T03:00:00.000Z', completed_to: '2026-12-01T03:00:00.000Z' }
+    await repo.list({ page: 1, perPage: 20, sort: { id: 'completed_at', direction: 'desc' }, search: '', filters })
+    expect(get).toHaveBeenLastCalledWith('/tasks', { query: expect.objectContaining({ ...filters, sort: '-completed_at' }) })
+  })
+
   it('repositório: etapa da Gestão vai como plan_group_id na criação e na edição', async () => {
     const post = vi.fn(() => Promise.resolve({ data: detailDto, meta: {} }))
     const patch = vi.fn(() => Promise.resolve({ data: detailDto, meta: {} }))

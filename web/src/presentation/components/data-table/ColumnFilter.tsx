@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, Filter, Search } from 'lucide-react'
 import { cn } from '@/core/utils/cn'
 import { AppPopover } from '../AppPopover'
-import { filterValues, foldText, isMultiFilter } from './filter-values'
+import { allOptionLabelOf, filterValues, foldText, isMultiFilter } from './filter-values'
 import type { TableFilterDef } from './TableFilters'
 
 /** A partir de quantas opções o painel ganha a busca (pessoas, projetos). */
@@ -55,7 +55,7 @@ export function FilterOptionsPanel({ filter, value, onChange, close }: { filter:
                 close()
               }}
             >
-              {filter.allLabel ?? t('common.all')}
+              {allOptionLabelOf(filter, t('common.all'))}
             </Choice>
           </li>
         )}
