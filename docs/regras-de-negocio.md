@@ -1062,7 +1062,7 @@ Pedido da coordenação, aprovado em demonstração (25/11/2026): cada perfil es
 - **Catálogo** (chaves `<grupo>.<item>`, `domain/screens.js` e `web/src/domain/screens.ts`, iguais — o teste compara):
   - Panorama — `tracking.blocks`: síntese, indicadores, saúde, execução × planejamento, projetos que requerem atenção, próximos marcos (o Panorama não tem abas; os blocos são as partes reais da tela).
   - Projetos — `projects.lists` (Todos, Em andamento, Concluídos, Arquivados; **Abre em**), `projects.ongoing_views` (Gestão, Direção e gerência; **Abre em**, e a última escolha da pessoa neste navegador continua valendo), `projects.blocks` (Indicadores, Dependências, Linha do tempo, Por departamento, Estado de execução, Equipe agora, Tabela — os blocos da Direção e gerência; Equipe agora também sai da Gestão de Em andamento), `projects.tabs` (as dez abas do projeto) e `projects.task_views` (Lista, Kanban, Planejamento, Cronograma).
-  - Tarefas — `tasks.screens` (Lista, Caixa de entrada; **Abre em**), `tasks.scopes` (Minhas tarefas, Ver todas — com um só, o nome com o número no lugar dos botões), `tasks.boxes` (Recebidas, Atribuídas, Pedidas, Todas; **Abre em**; a Todas segue exigindo `projects.view_all`), `tasks.views` (Lista, Linha do tempo; **Abre em**, e a última escolha da pessoa continua valendo), `tasks.filters` (Buscar, Projeto, Prioridade, Urgência, Responsável, Atribuída a, Empresa — os da linha da Caixa de entrada) e `tasks.create` (＋ Tarefa de projeto, ＋ Demanda interna; a paleta de comandos continua abrindo o formulário).
+  - Tarefas — `tasks.screens` (Lista, Caixa de entrada; **Abre em**), `tasks.scopes` (Minhas tarefas, Finalizadas — desde 02/12/2026, §56 —, Ver todas — com um só, o nome com o número no lugar dos botões), `tasks.boxes` (Recebidas, Atribuídas, Pedidas, Todas; **Abre em**; a Todas segue exigindo `projects.view_all`), `tasks.views` (Lista, Linha do tempo; **Abre em**, e a última escolha da pessoa continua valendo), `tasks.filters` (Buscar, Projeto, Prioridade, Urgência, Responsável, Atribuída a, Empresa — os da linha da Caixa de entrada) e `tasks.create` (＋ Tarefa de projeto, ＋ Demanda interna; a paleta de comandos continua abrindo o formulário).
   - Kanban e Usuários — só "Lo ve" (permissão).
   - Documentação — `docs.actions` (Avisar, Versões, Exportar PDF).
   - Configurações — `settings.menu` (cada submenu: some do menu e da paleta; `/settings` leva ao primeiro visível).
@@ -1256,3 +1256,49 @@ Pedido da coordenação, aprovado em demonstração (27/11/2026). ADR-068. Ampli
 - Toda tarefa sai com `pinned_mine: { at } | null` (só a fixação de quem consulta; nos resumos sem pessoa, `null`).
 - `GET /tasks?pinned_first=true` ordena minhas → para todos → resto e devolve `meta.pins = { all, max_all, mine, max_mine }` (fixadas para todos no total e as de quem consulta, com os limites).
 - Claude (MCP): `set_task_pinned` ganhou `for` (`everyone`, padrão, ou `me`); `pinned_mine` nos resumos de `list_tasks`.
+
+## 56. Finalizadas na Lista de tarefas
+
+Pedido da coordenação, aprovado em demonstração (02/12/2026). ADR-069. Amplia o §44 (Lista de tarefas do menu) e o §48 ("O que aparece").
+
+Até aqui, "Minhas tarefas" só trazia as abertas: quando a pessoa finalizava uma tarefa, ela sumia da vista de quem a fez. A Lista ganha uma terceira opção para reencontrá-las.
+
+### Onde
+
+- Tarefas › **Lista** (a do menu, §44), no segmento de cima: **Minhas tarefas (n) · Finalizadas (n) · Ver todas (n)**, nessa ordem.
+- **O número** de Finalizadas é o total das finalizadas pela pessoa, **sem os filtros da barra** (como os outros dois).
+- A última escolha continua guardada por pessoa neste navegador (agora também "Finalizadas"); a entrada padrão não muda (Ver todas para quem tem `projects.view_all`, Minhas tarefas para os demais).
+- Caixa de entrada, "Minhas tarefas" e "Ver todas" **não mudam**.
+
+### O que entra (regra do servidor)
+
+- Tarefas com status da categoria **Concluída** (`done`). As **canceladas não** entram, nem as abertas.
+- E em que quem consulta:
+  - é a pessoa **atribuída** (`assignee_id`); ou
+  - **passou por ela** e a passou a outra pessoa (`demand_past_assignees`, o fluxo do responsável, §45); ou
+  - na tarefa **com o fluxo do responsável** (demanda interna ou tarefa de projeto com responsável, `demand_status` preenchido), é **quem pediu** (`reporter_id`) ou **o responsável** (`demand_owner_id`). Fora do fluxo, ter pedido a tarefa não basta.
+- **Sempre dentro do que a pessoa já vê** em `GET /tasks` (mesma visibilidade: membros, Responsável TI limitado, §33/§36, participantes do fluxo, §45).
+
+### Ordem e coluna
+
+- **A última finalizada primeiro** (`completed_at` decrescente; sem data, por último). As **fixadas não sobem** em Finalizadas (a ordem é só a da finalização; o 📌 da linha continua).
+- A coluna **Prazo** vira **Finalizada**: o dia da finalização no formato do Prazo, pelo **calendário de quem olha** (o mesmo do filtro), ordenável; a dica mostra data e hora. As demais colunas não mudam.
+
+### Filtros
+
+- No lugar de **Status: Abertas** (mesmo lugar na barra) fica **Finalizada: qualquer data**, um seletor de uma opção: **Qualquer data** (padrão, sem filtro) · **Este mês** · **Mês passado** · **Últimos 90 dias** · **Este ano**.
+- O período conta no **calendário local** de quem olha: o navegador calcula o intervalo e manda ao servidor `completed_from` (inclusive) e `completed_to` (exclusive) em ISO. **Últimos 90 dias** = de 89 dias atrás, à meia-noite local, até amanhã à meia-noite (contando hoje).
+- Busca, Empresa, Responsável, Atribuída a, Prioridade, Urgência e Projeto **continuam valendo**.
+- Um **Status** ou um **Prazo** escolhidos em outra vista **não filtram escondidos** em Finalizadas (saem, como os filtros antigos guardados, §44); o período da finalização também não vale nas outras vistas.
+
+### "O que aparece" (§48)
+
+- O grupo **Tarefas — Lista** (`tasks.scopes`) passa a ter **Minhas tarefas** (`mine`), **Finalizadas** (`finished`) e **Ver todas** (`all`). **Visível por padrão** para todos (sem migration; os perfis gravados não mudam). Sempre fica ao menos um.
+- Com **um só** alcance visível, o nome com o número no lugar dos botões (inclusive "Finalizadas"). Perfil que escondia só "Ver todas" passa a ver **Minhas tarefas · Finalizadas**.
+- Se a última escolha guardada está escondida pelo perfil, a Lista abre na entrada padrão (se visível) ou no primeiro alcance visível.
+
+### API
+
+- `GET /tasks?finished_mine=true` (valida como `mine`: `true`/`false`; outro valor = `invalid_option`): sozinho já quer dizer "concluídas" — com `category` ou `status_id`, vale a interseção.
+- `completed_from` / `completed_to` (instantes ISO; `invalid_date`; `completed_to` antes de `completed_from` = `to_before_from`), em qualquer lista.
+- `sort=completed_at` (prefixo `-` = decrescente).
