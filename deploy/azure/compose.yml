@@ -3,6 +3,10 @@
 # A porta 80 da VM é do proxy de borda compartilhado (SomaxAgroSA/somax-deploy): este Caddy não publica
 # porta; entra na rede "edge" e o proxy de borda encaminha avanza.somaxagro.com para ele (avanza-caddy-1:80).
 name: avanza
+# Log dos contêineres com teto (o json-file do Docker cresce sem limite): até 3 × 10 MB por serviço.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
 networks:
   default:
     ipam:
@@ -22,11 +26,13 @@ services:
       - ./caddy:/etc/caddy:ro
       - caddy_data:/data
     networks: [default, edge]
+    logging: *logging
     restart: unless-stopped
 
   echo:
     image: mendhak/http-https-echo:latest
     profiles: ["echo"]
+    logging: *logging
     restart: unless-stopped
 
   avanza:
@@ -38,6 +44,7 @@ services:
       KAMBAN_HTTP: 0.0.0.0:8090
       KAMBAN_SUPABASE_URL: http://caddy:8000
     depends_on: [storage]
+    logging: *logging
     restart: unless-stopped
 
   storage:
@@ -60,6 +67,7 @@ services:
       GLOBAL_S3_BUCKET: avanza
     volumes: ["./data/storage:/var/lib/storage"]
     ports: ["127.0.0.1:5000:5000"]
+    logging: *logging
     restart: unless-stopped
 
   storage-db:
@@ -72,4 +80,5 @@ services:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 5s
       retries: 20
+    logging: *logging
     restart: unless-stopped
